@@ -3,20 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="TradeForge — a fast, private, local-first trading journal with a pre-trade risk gate and a discipline tiltmeter. Crypto, forex, stocks. Your data stays yours." />
+  <meta name="description" content="TradeForge — a fast, private, local-first trading journal with a pre-trade risk gate and a discipline tiltmeter for crypto, forex, and stocks." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#0A0A0C" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="TradeForge" />
   <title>TradeForge — Trading Journal & Risk Guard</title>
-  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="app">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <main class="app" id="main-content">
 
     <!-- ======= Header ======= -->
     <header class="header">
@@ -26,33 +30,42 @@
         <span class="brand-sub">Trading Journal</span>
       </a>
       <div class="header-actions">
-        <button id="share-btn" class="icon-btn" title="Share weekly stats (PNG card)" aria-label="Share weekly stats">📸</button>
-        <button id="settings-btn" class="icon-btn" title="Settings & data" aria-label="Open settings">⚙️</button>
-        <a class="icon-btn" href="https://github.com/ARJ-CODEX/tradeforge" target="_blank" rel="noopener" title="View on GitHub" aria-label="View source code on GitHub">
-          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
-          </svg>
-        </a>
+        <button id="theme-btn" class="icon-btn" type="button" title="Toggle color theme" aria-label="Switch to light theme" aria-pressed="false">☀️</button>
+        <button id="share-btn" class="icon-btn" type="button" title="Share weekly stats (PNG card)" aria-label="Share weekly stats">📸</button>
+        <button id="settings-btn" class="icon-btn" type="button" title="Settings & data" aria-label="Open settings">⚙️</button>
+        <div class="menu-wrap">
+          <button id="menu-btn" class="icon-btn" type="button" aria-label="Open main menu" aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu">☰</button>
+          <div class="menu-panel" id="main-menu" role="menu" aria-label="Main menu" hidden>
+            <button type="button" role="menuitem" data-menu-view="dashboard">📊 Dashboard</button>
+            <button type="button" role="menuitem" data-menu-view="analytics">📈 Analytics</button>
+            <button type="button" role="menuitem" data-menu-view="journal">📒 Journal</button>
+            <button type="button" role="menuitem" data-menu-view="risk">🚦 Risk Gate</button>
+            <button type="button" role="menuitem" data-menu-view="review">🔍 Weekly Review</button>
+            <hr />
+            <button type="button" role="menuitem" id="menu-settings">⚙️ Settings &amp; data</button>
+            <button type="button" role="menuitem" id="menu-back">← Back</button>
+          </div>
+        </div>
       </div>
     </header>
 
     <!-- ======= View tabs ======= -->
     <nav class="tabs" role="tablist" aria-label="Sections">
-      <button class="tab-btn active" data-view="dashboard" role="tab" aria-selected="true">📊 Dashboard</button>
-      <button class="tab-btn" data-view="analytics" role="tab" aria-selected="false">📈 Analytics</button>
-      <button class="tab-btn" data-view="journal" role="tab" aria-selected="false">📒 Journal</button>
-      <button class="tab-btn" data-view="risk" role="tab" aria-selected="false">🚦 Risk Gate</button>
-      <button class="tab-btn" data-view="review" role="tab" aria-selected="false">🔍 Review</button>
+      <button class="tab-btn active" id="tab-dashboard" data-view="dashboard" role="tab" aria-selected="true" aria-controls="view-dashboard" tabindex="0">📊 Dashboard</button>
+      <button class="tab-btn" id="tab-analytics" data-view="analytics" role="tab" aria-selected="false" aria-controls="view-analytics" tabindex="-1">📈 Analytics</button>
+      <button class="tab-btn" id="tab-journal" data-view="journal" role="tab" aria-selected="false" aria-controls="view-journal" tabindex="-1">📒 Journal</button>
+      <button class="tab-btn" id="tab-risk" data-view="risk" role="tab" aria-selected="false" aria-controls="view-risk" tabindex="-1">🚦 Risk Gate</button>
+      <button class="tab-btn" id="tab-review" data-view="review" role="tab" aria-selected="false" aria-controls="view-review" tabindex="-1">🔍 Review</button>
     </nav>
 
     <!-- ======= Dashboard ======= -->
-    <section class="view active" id="view-dashboard" aria-label="Dashboard">
+    <section class="view active" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
       <div class="panel getting-started" id="getting-started" hidden>
-        <h3 class="panel-title">⚡ New here? Forge your discipline in 3 steps</h3>
+        <h3 class="panel-title">Getting started</h3>
         <ol class="steps">
           <li><b>⚙️ Settings</b> — set your account balance and risk limit (top right).</li>
-          <li><b>🚦 Risk Gate</b> — before every entry, forge your position size there.</li>
-          <li><b>📒 Journal</b> — log the result in under 30 seconds, tag emotion &amp; mistakes.</li>
+          <li><b>🚦 Risk Gate</b> — calculate position size before entry.</li>
+          <li><b>📒 Journal</b> — record the result, emotion, and mistakes.</li>
         </ol>
       </div>
       <div class="stat-grid">
@@ -65,14 +78,15 @@
 
       <div class="panel">
         <h3 class="panel-title">Equity curve — cumulative P&L</h3>
-        <canvas id="equity-canvas" class="chart" height="220"></canvas>
-        <p class="chart-empty" id="equity-empty">Log your first trade to forge the curve. ⚡</p>
+        <canvas id="equity-canvas" class="chart" height="220" role="img" aria-label="Equity curve chart" aria-describedby="equity-summary"></canvas>
+        <p class="chart-summary" id="equity-summary"></p>
+        <p class="chart-empty" id="equity-empty">The equity curve appears after the first recorded trade.</p>
       </div>
 
       <div class="panel">
         <h3 class="panel-title">Tiltmeter — discipline over your last 10 trades</h3>
         <div class="tilt-wrap">
-          <canvas id="tilt-canvas" width="260" height="160"></canvas>
+          <canvas id="tilt-canvas" width="260" height="160" role="img" aria-label="Discipline tiltmeter gauge" aria-describedby="tilt-insight"></canvas>
           <div class="tilt-legend">
             <span class="tilt-chip ok">Disciplined</span>
             <span class="tilt-chip warn">Watch out</span>
@@ -85,7 +99,8 @@
     </section>
 
     <!-- ======= Analytics ======= -->
-    <section class="view" id="view-analytics" aria-label="Advanced analytics">
+    <section class="view" id="view-analytics" role="tabpanel" aria-labelledby="tab-analytics" tabindex="0">
+      <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Analytics</span></div>
       <div class="stat-grid">
         <div class="stat-card"><span class="stat-value" id="a-streak-now">—</span><span class="stat-label">Current streak</span></div>
         <div class="stat-card"><span class="stat-value" id="a-streak-win">—</span><span class="stat-label">Best win streak</span></div>
@@ -95,25 +110,26 @@
 
       <div class="panel">
         <h3 class="panel-title">Performance by day of week</h3>
-        <table class="analytics-table" id="tbl-dow"></table>
+        <div class="table-scroll" tabindex="0" aria-label="Performance by day of week table"><table class="analytics-table" id="tbl-dow"><caption>Performance by day of week</caption></table></div>
       </div>
       <div class="panel">
         <h3 class="panel-title">Performance by market</h3>
-        <table class="analytics-table" id="tbl-market"></table>
+        <div class="table-scroll" tabindex="0" aria-label="Performance by market table"><table class="analytics-table" id="tbl-market"><caption>Performance by market</caption></table></div>
       </div>
       <div class="panel">
         <h3 class="panel-title">Top symbols</h3>
-        <table class="analytics-table" id="tbl-symbols"></table>
+        <div class="table-scroll" tabindex="0" aria-label="Top symbols table"><table class="analytics-table" id="tbl-symbols"><caption>Top symbols</caption></table></div>
       </div>
       <div class="panel">
         <h3 class="panel-title">Performance by setup — competitors charge for this, here it's free</h3>
-        <table class="analytics-table" id="tbl-setups"></table>
+        <div class="table-scroll" tabindex="0" aria-label="Performance by setup table"><table class="analytics-table" id="tbl-setups"><caption>Performance by setup</caption></table></div>
         <p class="list-empty" id="setups-empty">Tag trades with a setup name (e.g. "breakout") in the journal to unlock this table.</p>
       </div>
     </section>
 
     <!-- ======= Journal ======= -->
-    <section class="view" id="view-journal" aria-label="Trade journal">
+    <section class="view" id="view-journal" role="tabpanel" aria-labelledby="tab-journal" tabindex="0">
+      <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Journal</span></div>
       <form class="panel trade-form" id="trade-form" autocomplete="off">
         <h3 class="panel-title">Log a trade — under 30 seconds</h3>
         <div class="form-row">
@@ -129,8 +145,8 @@
           </label>
           <label>Direction
             <span class="seg" id="t-direction">
-              <button type="button" class="seg-btn active long" data-dir="long">▲ Long</button>
-              <button type="button" class="seg-btn" data-dir="short">▼ Short</button>
+              <button type="button" class="seg-btn active long" data-dir="long" aria-pressed="true">▲ Long</button>
+              <button type="button" class="seg-btn" data-dir="short" aria-pressed="false">▼ Short</button>
             </span>
           </label>
         </div>
@@ -142,6 +158,17 @@
           <label>Contract (units per 1)
             <input type="number" id="t-contract" step="any" min="0" />
           </label>
+          <label>Target (optional) <input type="number" id="t-target" step="any" min="0" /></label>
+          <label>Fees / costs (USD) <input type="number" id="t-fees" step="any" min="0" value="0" /></label>
+        </div>
+        <div class="form-row" id="t-fx-row" hidden>
+          <label>Quote currency
+            <input type="text" id="t-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="t-fx-help" />
+          </label>
+          <label>USD per 1 quote unit
+            <input type="number" id="t-conversion" step="any" min="0" value="1" aria-describedby="t-fx-help" />
+          </label>
+          <p class="field-help" id="t-fx-help">Example: for USD/JPY, enter the USD value of 1 JPY (about 1 ÷ USD/JPY rate).</p>
         </div>
         <div class="form-row">
           <label>Emotion
@@ -160,7 +187,7 @@
             <input type="date" id="t-date" required />
           </label>
           <label class="notes-label">Notes
-            <input type="text" id="t-notes" placeholder="What did you see?" maxlength="140" />
+            <input type="text" id="t-notes" placeholder="What did you see?" maxlength="500" />
           </label>
         </div>
         <datalist id="setup-list"></datalist>
@@ -170,7 +197,8 @@
         </div>
         <div class="live-calc" id="live-calc" aria-live="polite"></div>
         <div class="editor-actions">
-          <button type="submit" class="btn btn-primary">⚡ Log Trade</button>
+          <button type="button" class="btn btn-ghost" id="trade-cancel-edit" hidden>← Cancel edit</button>
+          <button type="submit" class="btn btn-primary" id="trade-submit">⚡ Log Trade</button>
         </div>
       </form>
 
@@ -187,21 +215,22 @@
             <option value="win">Wins</option>
             <option value="loss">Losses</option>
           </select>
-          <input type="text" id="f-symbol" placeholder="🔍 Symbol…" maxlength="16" />
+          <input type="search" id="f-symbol" placeholder="🔍 Symbol…" maxlength="16" aria-label="Filter by symbol" />
         </div>
         <ul class="trade-list" id="trade-list"></ul>
-        <p class="list-empty" id="list-empty">No trades yet. Log your first one above! 📒</p>
+        <p class="list-empty" id="list-empty">No trades recorded yet.</p>
       </div>
     </section>
 
     <!-- ======= Risk Gate ======= -->
-    <section class="view" id="view-risk" aria-label="Risk gate">
+    <section class="view" id="view-risk" role="tabpanel" aria-labelledby="tab-risk" tabindex="0">
+      <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Risk Gate</span></div>
       <form class="panel risk-form" id="risk-form" autocomplete="off">
         <h3 class="panel-title">🚦 Pre-trade risk gate</h3>
-        <p class="hint-line">Sizing is computed so a stop-out costs exactly your risk %. Entry and stop required.</p>
+        <p class="hint-line">Estimate position size from your risk budget. Results exclude unexpected fees, spread widening, slippage, funding, and price gaps unless you include an estimated-cost allowance.</p>
         <div class="form-row">
           <label>Risk %
-            <input type="number" id="r-risk" step="any" min="0" max="100" />
+            <input type="number" id="r-risk" step="any" min="0.01" max="10" aria-describedby="r-risk-help" />
           </label>
           <label>Market
             <select id="r-market">
@@ -213,20 +242,39 @@
           <label>Symbol
             <input type="text" id="r-symbol" placeholder="BTCUSDT" maxlength="16" />
           </label>
+          <label>Direction
+            <span class="seg" id="r-direction">
+              <button type="button" class="seg-btn active long" data-rdir="long" aria-pressed="true">▲ Long</button>
+              <button type="button" class="seg-btn" data-rdir="short" aria-pressed="false">▼ Short</button>
+            </span>
+          </label>
         </div>
+        <p class="field-help" id="r-risk-help">Risk is capped at 10% per trade by design.</p>
         <div class="form-row">
           <label>Entry <input type="number" id="r-entry" step="any" min="0" /></label>
           <label>Stop <input type="number" id="r-stop" step="any" min="0" /></label>
           <label>Target <input type="number" id="r-target" step="any" min="0" /></label>
+          <label>Contract (units per 1) <input type="number" id="r-contract" step="any" min="0" /></label>
+          <label>Estimated costs (USD) <input type="number" id="r-costs" step="any" min="0" value="0" /></label>
         </div>
-        <div class="risk-output" id="risk-output">
+        <div class="form-row" id="r-fx-row" hidden>
+          <label>Quote currency
+            <input type="text" id="r-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" />
+          </label>
+          <label>USD per 1 quote unit
+            <input type="number" id="r-conversion" step="any" min="0" value="1" aria-describedby="r-fx-help" />
+          </label>
+          <p class="field-help" id="r-fx-help">Required for forex pairs whose quote currency is not USD. Example: USD/JPY uses about 1 ÷ the USD/JPY rate.</p>
+        </div>
+        <div class="risk-output" id="risk-output" aria-live="polite">
           <p class="risk-hint">Fill entry + stop to forge your position size.</p>
         </div>
       </form>
     </section>
 
     <!-- ======= Review ======= -->
-    <section class="view" id="view-review" aria-label="Weekly review">
+    <section class="view" id="view-review" role="tabpanel" aria-labelledby="tab-review" tabindex="0">
+      <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Weekly Review</span></div>
       <div class="panel">
         <h3 class="panel-title">This week</h3>
         <div class="stat-grid compact">
@@ -253,9 +301,9 @@
 
     <footer class="footer">
       <p>
-        Forged with ⚡ by
-        <a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener">ARJ-CODEX</a>
-        · Your data stays in a file you own ·
+        By
+        <a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener">A.R.J</a>
+        · Local browser storage with exportable backups ·
         <a href="https://github.com/ARJ-CODEX/tradeforge" target="_blank" rel="noopener">Source code</a>
       </p>
     </footer>
@@ -264,48 +312,43 @@
 
   <!-- ======= Settings & data ======= -->
   <div class="modal-overlay" id="settings-modal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Settings and data">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-describedby="settings-help">
       <div class="modal-header">
-        <h2>⚙️ Settings & Data</h2>
-        <button class="icon-btn" id="settings-close" aria-label="Close settings">✕</button>
+        <div class="modal-heading"><button class="btn btn-ghost btn-small" id="settings-back" type="button">← Back</button><h2 id="settings-title">⚙️ Settings &amp; Data</h2></div>
+        <button class="icon-btn" id="settings-close" type="button" aria-label="Close settings">✕</button>
       </div>
       <div class="settings-grid">
         <label>Account balance (USD)
           <input type="number" id="s-balance" step="any" min="0" />
         </label>
         <label>Risk limit per trade (%)
-          <input type="number" id="s-risklimit" step="any" min="0" max="100" />
+          <input type="number" id="s-risklimit" step="any" min="0.01" max="10" />
+        </label>
+        <label>Theme
+          <select id="s-theme">
+            <option value="dark">Dark — glossy black</option>
+            <option value="light">Light</option>
+          </select>
         </label>
       </div>
-      <p class="hint-line">The Risk Gate warns when a trade risks more than this limit.</p>
-      <h3 class="panel-title">You own your data (Obsidian model)</h3>
+      <p class="hint-line" id="settings-help">The Risk Gate warns above this limit and caps risk at 10%. Journal data is stored locally in this browser/app profile; export a backup before clearing site or app data. Web, desktop, and Android storage are separate unless you export and import.</p>
+      <h3 class="panel-title">Backup &amp; restore your data</h3>
       <div class="io-row">
-        <button class="btn btn-ghost btn-tiny" id="export-json">⬇ Backup JSON</button>
-        <button class="btn btn-ghost btn-tiny" id="import-json">⬆ Import JSON / CSV</button>
-        <button class="btn btn-ghost btn-tiny" id="export-csv">⬇ Export CSV</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="export-json">⬇ Backup JSON</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="import-json">⬆ Import JSON / CSV</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="export-csv">⬇ Export CSV</button>
         <input type="file" id="import-file" accept=".json,.csv" hidden />
       </div>
       <div class="modal-actions">
-        <button class="btn btn-ghost btn-small" id="settings-cancel">Cancel</button>
-        <button class="btn btn-primary btn-small" id="settings-save">Save</button>
+        <button type="button" class="btn btn-ghost btn-small" id="settings-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary btn-small" id="settings-save">Save</button>
       </div>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="core.js"></script>
   <script src="app.js"></script>
-  <script>
-    // PWA: register the offline service worker (web only — skipped in Electron/file://)
-    if (
-      "serviceWorker" in navigator &&
-      (location.protocol === "https:" ||
-        ["localhost", "127.0.0.1"].includes(location.hostname))
-    ) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(() => {});
-      });
-    }
-  </script>
 </body>
 </html>

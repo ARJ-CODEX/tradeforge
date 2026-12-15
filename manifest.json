@@ -1,19 +1,58 @@
 {
+  "id": "./",
   "name": "TradeForge — Trading Journal & Risk Guard",
   "short_name": "TradeForge",
-  "description": "Local-first trading journal with a pre-trade risk gate and a discipline tiltmeter. Crypto, forex, stocks.",
-  "start_url": "./",
+  "description": "Local-first trading journal with a pre-trade risk gate and a discipline tiltmeter. Crypto, forex, and stocks.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./#dashboard",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0A0A0C",
-  "theme_color": "#0A0A0C",
+  "background_color": "#0B0B0F",
+  "theme_color": "#0B0B0F",
+  "categories": [
+    "finance",
+    "productivity"
+  ],
   "icons": [
     {
-      "src": "icon.png",
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log a trade",
+      "url": "./#journal"
+    },
+    {
+      "name": "Risk Gate",
+      "url": "./#risk"
+    },
+    {
+      "name": "Weekly Review",
+      "url": "./#review"
     }
   ]
 }

@@ -1,141 +1,81 @@
 <p align="center">
-  <img src="icon.png" width="140" alt="TradeForge icon — nitro TF monogram with a rising gold arrow" />
+  <img src="icon.png" width="140" alt="TradeForge icon" />
 </p>
 
-# ⚡ TradeForge
+# TradeForge
 
-<p align="center">
-  <img src="https://img.shields.io/badge/license-Brand%20Protected-red.svg" alt="License: TradeForge Brand License — no rebranding" />
-  <img src="https://img.shields.io/badge/dependencies-0-brightgreen.svg" alt="Zero dependencies" />
-  <img src="https://img.shields.io/badge/data-local--first-teal.svg" alt="Local-first" />
-  <img src="https://img.shields.io/badge/platforms-web%20%7C%20windows%20%7C%20android-blue.svg" alt="Web · Windows · Android" />
-  <img src="https://img.shields.io/badge/prs-welcome-orange.svg" alt="PRs welcome" />
-</p>
+TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It records trades, calculates performance, reviews discipline, and estimates position size within a defined risk limit.
 
-**TradeForge** is a fast, private, local-first trading journal with a **pre-trade risk gate** and a **discipline tiltmeter**. Crypto, forex, stocks — one journal. No account, no cloud, no subscription: your trades live in a file you own.
+## Features
 
-**🔗 Live demo: [arj-codex.github.io/tradeforge](https://arj-codex.github.io/tradeforge)**
+- Dashboard with win rate, total R, profit factor, net profit and loss, and an equity curve
+- Analytics by market, setup, day of week, symbol, emotion, and mistake
+- Trade journal with filtering, editing, deletion, and undo
+- Risk Gate for crypto, forex, and stocks
+- Weekly Review using a Monday-to-today window
+- JSON backup and CSV import and export
+- Dark and light themes
+- Clear menu, Back and Close controls, keyboard navigation, and browser history support
+- Smooth animated interface with reduced-motion support
+- Installable web application with offline support after the first successful load
+- Distinct glossy black, shiny gold, and glossy red FORGE icon set with phone launcher framing
 
-## Why TradeForge?
+## Risk calculation
 
-Retail traders' #1 pain isn't analysis — it's **discipline**: emotional position sizing, revenge trades, and journals nobody keeps using. TradeForge attacks that directly:
+Risk Gate validates direction, entry, stop, target, account balance, and risk percentage. Estimated costs can be deducted from the risk budget. Position sizes are rounded down to the supported market increment.
 
-- 🚦 **Risk Gate** — before you enter a trade, it forges your position size so a stop-out costs *exactly* your risk %. Exceed your personal limit and it warns you in red.
-- ⚡ **30-second journaling** — log a filled trade with auto-computed P&L and R multiple.
-- 🎭 **Emotion + mistake tags** — connect *how you felt* to *what you earned*.
-- 🌡 **Tiltmeter** — a signature gauge that shows when discipline is breaking across your last 10 trades.
-- 📁 **Obsidian-model data ownership** — everything local, one-click JSON backup, CSV export. No lock-in, ever.
+For non-USD forex quote currencies, an explicit USD conversion rate is required. Unexpected fees, spread widening, slippage, funding, and price gaps can change the realized loss. TradeForge is a record-keeping and calculation tool, not financial advice.
 
-## ✨ Features
+## Data
 
-- 📊 **Dashboard** — win rate, total R, profit factor, net P&L, and a live equity curve
-- 📈 **Advanced analytics — free** — by day-of-week, by market, top symbols, win/loss streaks, max drawdown, and **performance by setup** (the feature competitors paywall)
-- 🏷 **Setup tags** — name your setups ("breakout", "reversal"…) and see which ones actually make money
-- 🚦 **Risk Gate** — position sizing for crypto (units), forex (lots × 100k), stocks (shares) + R:R planning
-- 📒 **Journal** — filter by market, result, and symbol; delete-safe history
-- 🔍 **Weekly Review** — tilt events, emotion × performance table, most frequent mistakes
-- 📥 **CSV import + JSON backup** — bring trades in, own your data
-- 📸 **Share card** — one-click branded PNG of your weekly discipline report
-- 🌗 Dark (default) & light themes · ⌨️ `1`–`4` to switch views
-- 🌍 **All markets, USD-denominated** — tag each trade with its market
+Journal data is stored locally in the current browser or application profile. Web, desktop, and Android storage are separate unless data is exported and imported. Export a backup before clearing site or application data.
 
-## 🚀 Getting Started
+Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data. CSV export neutralizes spreadsheet formula injection.
 
-No build step, no dependencies:
+## Run locally
 
-```bash
-git clone https://github.com/ARJ-CODEX/tradeforge.git
-cd tradeforge
-# open index.html in your browser, or serve it:
-npx serve .
-```
+Serve the repository directory with a static web server and open it in a browser. A secure context, such as HTTPS or localhost, is required for service worker offline support.
 
-Or simply use the [live demo](https://arj-codex.github.io/tradeforge).
+## Android
 
-## 🤖 Android
+The Android workflow builds an APK and requires tests to pass first. Manual builds are for testing. Tagged release builds require a stable owner-controlled signing keystore configured through repository secrets. A debug-signed APK is not a stable upgrade channel.
 
-**Direct APK — no Play Store, no account:**
+## Desktop
 
-1. Grab **`TradeForge-android.apk`** from [**Releases**](https://github.com/ARJ-CODEX/tradeforge/releases).
-2. Open it on your phone → allow "install unknown apps" for your browser when asked.
-3. Done — the nitro TF icon lands on your home screen. 100% offline, zero permissions.
+The desktop shell is in `desktop/`. It uses context isolation, sandboxing, disabled Node integration, restricted navigation, and denied web permissions.
 
-**Or install as a PWA** (no APK at all): open [the web app](https://arj-codex.github.io/tradeforge) in Chrome → **Add to Home screen**. Same app, full-screen, works offline.
+## Tests
 
-The APK is built entirely in the cloud (GitHub Actions + Capacitor) — contributors don't need Android Studio. Run it from the Actions tab, or push a `v*` tag and the APK attaches to the release automatically.
-
-## 🖥 Desktop (Windows)
-
-No installer, no admin rights — one portable `.exe`:
-
-1. Grab **`TradeForge-<version>-portable.exe`** from [**Releases**](https://github.com/ARJ-CODEX/tradeforge/releases).
-2. Run it. That's it — same app, same local-first data, in its own window.
-
-> First launch of the portable build takes a few extra seconds while it unpacks. Your journal data stays local either way.
-
-**Build it yourself** (Node.js 18+ required):
+Run the automated test suite with:
 
 ```bash
-cd desktop
-npm install
-npm run dist   # → dist/TradeForge-<version>-portable.exe
+node --test tests/*.test.mjs
 ```
 
-The desktop shell is Electron with `contextIsolation` and `sandbox` enabled, zero runtime dependencies, and loads only the same static files the web version uses.
+## Project structure
 
-## ⌨️ Keyboard Shortcuts
-
-| Key | Action |
-| --- | --- |
-| `1` | Dashboard |
-| `2` | Analytics |
-| `3` | Journal |
-| `4` | Risk Gate |
-| `5` | Review |
-
-## 🛠 Tech Stack
-
-- **HTML5** + **CSS3** + **vanilla JavaScript (ES6+)**
-- Canvas 2D for the equity curve, tiltmeter gauge, and share cards
-- Zero frameworks, zero dependencies, zero build tools
-
-## 📂 Project Structure
-
-```
+```text
 tradeforge/
-├── index.html      # Markup
-├── style.css       # ARJ Forge identity (black · red · gold)
-├── app.js          # Trade math, journal, risk gate, tiltmeter, charts
-├── manifest.json   # PWA manifest (Add to Home Screen)
-├── sw.js           # Service worker (offline)
-├── icon.png        # Brand icon (web favicon, desktop, Android launcher)
-├── desktop/        # Electron shell → portable Windows .exe
-│   ├── main.js
-│   ├── package.json
-│   └── make-ico.cjs
-└── mobile/         # Capacitor config → cloud-built Android APK
-    ├── capacitor.config.json
-    └── package.json
+├── index.html
+├── style.css
+├── core.js
+├── app.js
+├── manifest.json
+├── sw.js
+├── icon-192.png
+├── icon-512.png
+├── icon-maskable-512.png
+├── apple-touch-icon.png
+├── favicon.ico
+├── tests/
+├── desktop/
+├── mobile/
+├── CHANGELOG.md
+└── docs/LESSONS_LEARNED.md
 ```
 
-## 🗺 Roadmap
+## License
 
-- 📥 Broker CSV import (auto-fill your trade history)
-- 🧠 AI weekly coach — reads your journal and calls out patterns
-- 🔐 Release-signed Android APK (currently debug-signed)
+TradeForge is proprietary software owned by A.R.J. See [LICENSE](LICENSE). All rights reserved.
 
-## ™ Trademark & Branding
-
-**TradeForge™** and its logo are the exclusive brand of **ARJ-CODEX**.
-
-You may use the TradeForge name only to refer to this original project. You may **not**:
-
-- Rebrand or redistribute this project under any other name
-- Use the TradeForge name or logo for your own products, domains, or marketing
-- Present a modified version as an official TradeForge release
-
-Personal and internal use is free, and contributions to this repository are welcome — see the [License](LICENSE) for full terms.
-
-## 📄 License
-
-Released under the **[TradeForge Brand License (FBL)](LICENSE)** — free to use, protected against rebranding.
+The application icon is transparent outside its brand frame, with glossy black only inside the frame.

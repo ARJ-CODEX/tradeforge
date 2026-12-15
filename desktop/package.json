@@ -1,9 +1,9 @@
 {
   "name": "tradeforge",
   "productName": "TradeForge",
-  "version": "1.1.0",
-  "description": "TradeForge — trading journal & risk guard. Local-first, private.",
-  "author": "ARJ-CODEX",
+  "version": "1.2.0",
+  "description": "TradeForge \u2014 trading journal & risk guard. Local-first, private.",
+  "author": "A.R.J",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -15,9 +15,9 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "io.github.arj-codex.tradeforge",
+    "appId": "io.github.arjcodex.tradeforge",
     "productName": "TradeForge",
-    "copyright": "Copyright (c) 2026 ARJ-CODEX — TradeForge Brand License",
+    "copyright": "Copyright (c) A.R.J. All rights reserved.",
     "directories": {
       "output": "dist"
     },
@@ -28,11 +28,26 @@
       {
         "from": "../",
         "to": "web",
-        "filter": ["index.html", "style.css", "app.js", "icon.png"]
+        "filter": [
+          "index.html",
+          "style.css",
+          "core.js",
+          "app.js",
+          "icon.png",
+          "icon-192.png",
+          "icon-512.png",
+          "icon-maskable-512.png",
+          "apple-touch-icon.png",
+          "favicon.ico",
+          "manifest.json",
+          "LICENSE"
+        ]
       }
     ],
     "win": {
-      "target": ["portable"],
+      "target": [
+        "portable"
+      ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },

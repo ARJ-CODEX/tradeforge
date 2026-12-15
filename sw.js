@@ -1,49 +1,55 @@
-/* TradeForge service worker — offline-first for the PWA.
-   Static shell is cache-first; everything else falls back to the network,
-   then to the cached home page. Bump CACHE to ship an update. */
-
-const CACHE = "tradeforge-v1";
-const ASSETS = [
-  "./",
-  "index.html",
-  "style.css",
-  "app.js",
-  "icon.png",
-  "manifest.json",
-];
+/* TradeForge service worker.
+   Navigations are network-first so updates arrive promptly; static assets
+   use stale-while-revalidate for a fast, fluid offline shell. Only successful
+   same-origin GET responses are cached. */
+const CACHE = "tradeforge-v2";
+const ASSETS = ["./", "index.html", "style.css", "core.js", "app.js", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico", "manifest.json"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-      )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
-
+async function cacheResponse(request, response) {
+  if (!response || !response.ok || response.type === "opaque") return;
+  const cache = await caches.open(CACHE);
+  await cache.put(request, response.clone());
+}
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((hit) => {
-      if (hit) return hit;
-      return fetch(event.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-          return res;
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          await cacheResponse("./", response);
+          return response;
         })
-        .catch(() => caches.match("./"));
-    })
-  );
+        .catch(async () => (await caches.match("./")) || (await caches.match("index.html")) || Response.error())
+    );
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request, { ignoreSearch: true });
+    const network = fetch(request)
+      .then(async (response) => {
+        await cacheResponse(request, response);
+        return response;
+      })
+      .catch(() => null);
+    if (cached) {
+      event.waitUntil(network);
+      return cached;
+    }
+    return (await network) || Response.error();
+  })());
 });
