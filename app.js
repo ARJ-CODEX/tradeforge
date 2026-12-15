@@ -23,6 +23,8 @@ let riskDir = "long";
 let currentView = "dashboard";
 let selectedMistakes = new Set();
 let editingId = null;
+let editSnapshot = "";
+let settingsSnapshot = "";
 let lastDeleted = null;
 let lastFocusedElement = null;
 let menuOpen = false;
@@ -329,6 +331,7 @@ function startEdit(trade) {
   $("t-notes").value = trade.notes || "";
   selectedMistakes = new Set(trade.mistakes || []);
   renderMistakeChips();
+  editSnapshot = tradeFormSnapshot();
   $("trade-submit").textContent = "Save changes";
   $("trade-cancel-edit").hidden = false;
   switchView("journal");
@@ -336,7 +339,11 @@ function startEdit(trade) {
   updateLiveCalc();
   toast(`Editing ${trade.symbol}. Use Cancel edit to go back.`);
 }
+function tradeFormSnapshot() {
+  return JSON.stringify([...document.querySelectorAll("#trade-form input, #trade-form select, #trade-form textarea")].map((el) => [el.id, el.value]));
+}
 function cancelEdit() {
+  if (editingId && tradeFormSnapshot() !== editSnapshot && !confirm("You have unsaved trade changes. Go back and discard them?")) return;
   editingId = null;
   $("trade-submit").textContent = "⚡ Log Trade";
   $("trade-cancel-edit").hidden = true;
@@ -808,6 +815,7 @@ function openSettings() {
   $("s-balance").value = settings.balance;
   $("s-risklimit").value = settings.riskLimit;
   $("s-theme").value = settings.theme;
+  settingsSnapshot = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
   settingsModal.hidden = false;
   document.body.classList.add("modal-open");
   requestAnimationFrame(() => {
@@ -815,7 +823,9 @@ function openSettings() {
     $("settings-back").focus();
   });
 }
-function closeSettings() {
+function closeSettings(force = false) {
+  const current = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
+  if (!force && !settingsModal.hidden && current !== settingsSnapshot && !confirm("You have unsaved settings changes. Go back and discard them?")) return;
   settingsModal.classList.remove("open");
   settingsModal.hidden = true;
   document.body.classList.remove("modal-open");
@@ -831,7 +841,7 @@ function saveSettings() {
   settings = normalizeSettings({ balance, riskLimit, theme: $("s-theme").value });
   applyTheme(settings.theme);
   persist();
-  closeSettings();
+  closeSettings(true);
   $("r-risk").value = settings.riskLimit;
   renderAll();
   updateLiveCalc();
