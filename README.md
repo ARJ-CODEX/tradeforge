@@ -82,3 +82,5 @@ tradeforge/
 TradeForge is proprietary software owned by A.R.J. See [LICENSE](LICENSE). All rights reserved.
 
 The application icon is transparent outside its brand frame, with glossy black only inside the frame.
+
+**Topics:** `trading-journal`, `risk-management`, `crypto`, `forex`, `stocks`, `analytics`, `offline`, `pwa`
