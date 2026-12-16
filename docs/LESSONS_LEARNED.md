@@ -31,3 +31,20 @@
 - Never deduplicate the stored journal on load; identical trades can be legitimate. Deduplication belongs to import, with the skipped count reported.
 - A failed storage write must roll back in-memory state and be reported; claiming success for an unsaved change is data loss on reload.
 - Canvas gauge angles need visual verification: in canvas coordinates the top semicircle runs from PI to 2PI.
+- One opaque "costs" total hides cost drag. Itemize fees, spread, slippage, and funding, keep legacy records loading with zero defaults, and round-trip every component through CSV and JSON.
+- Planned risk for limit checks must include known costs, while R keeps the stop-distance denominator; mixing the two either understates risk or hides cost drag. State both definitions wherever the numbers appear.
+- A currency field that only appears for one market silently misprices the others. Require an explicit conversion rate for every non-USD quote, in every market.
+- Header-alias mapping must run after locale decimal conversion, or converted values are shadowed by the unconverted originals.
+- Step rounding needs an exact budget guard: floating-point rounding of a floored size can still land above the risk budget.
+
+## Pro / Support lessons (2026-12-16)
+
+- Never gate existing free features retroactively; catalogue planned Pro features separately and require both a release flag and a validated entitlement before any of them can run.
+- A license-key form without a configured issuer must say activation is closed. Format validation is not proof of purchase, the raw key is never stored or transmitted, and local entitlement records are untrusted input that must be validated field by field (unverified or expired records grant nothing).
+- Sponsor/crypto placeholders stay disabled with null configuration until the owner supplies real values; publish an explicit anti-scam warning instead of any invented link, price, or wallet address.
+- Paid-tier copy for a trading tool must state that it adds record-keeping/reporting only — no signals, predictions, financial advice, or profit claims.
+
+- Animate with transform and opacity only; `transition: all`, per-panel `backdrop-filter`, and `background-attachment: fixed` are scroll-jank sources on real phones even when they look fine on desktop.
+- Exit animations need a closing state with pointer-events off, a reopen guard that clears the timer, page-hide timer cleanup, and an instant path under reduced motion — otherwise they create stuck overlays and orphaned timers.
+- Rendering hidden views on every change (tables, lists, canvases) is the main jank source with large local datasets; mark views dirty and render on entry.
+- Loading states must clear in a `finally` path and be announced (`aria-busy`); under reduced motion the spinner stops but the state text remains.

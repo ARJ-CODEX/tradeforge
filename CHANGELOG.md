@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### Motion and performance pass (2026-12-16)
+
+- Audited every click, menu, panel, transition, loading, success, and error state for animation: narrowed blanket `transition: all` rules to transform/opacity/background/color, added entrance animation for calculation pills, risk results, success/error banners, license status, list items, and expandable sections, animated link/theme changes, and press feedback on all remaining controls.
+- Menu, Settings modal, and in-app guide now animate out (fade/slide) instead of vanishing, with pointer-events disabled while closing, timers cleaned up on page hide, and instant close under reduced motion.
+- Import shows an animated loading state (spinner, disabled button, `aria-busy`) that always clears, including on failure.
+- Removed scroll-jank sources: `backdrop-filter` blur from every panel and the sticky tab bar (kept only on single short-lived overlays), and `background-attachment: fixed` gradient repainting.
+- `renderAll()` now marks views dirty and renders only the visible view; hidden analytics/journal/canvas work no longer runs on every change, which was the main jank source with large journals. Hidden views render on entry as before.
+- Reduced-motion preferences collapse all new animation/transition, disable smooth scrolling, make overlay closes instant, and stop the tiltmeter animation, while keeping loading/success/error state visible as text.
+- Service worker cache bumped to `tradeforge-v7`.
+
+### Pro & Support follow-up (2026-12-16)
+
+- Added a clear English Pro & Support section (tab, main menu, `#pro`, number key 6) with Back navigation. Free is stated and kept complete: every existing feature remains free and ungated.
+- Added entitlement and feature-flag architecture in `core.js`: one feature catalog, release flags, validated local entitlement state (malformed, unverified, unknown-feature, and expired records grant nothing), and `hasFeature` checks that require both release and entitlement for planned Pro features.
+- Added license-key activation UI with local format/state validation (`TF-PRO-XXXX-XXXX-XXXX-XXXX`). No license issuer is configured, so activation is honestly closed: a well-formed key is reported as such, grants nothing, and is never stored or transmitted. No fake activation, price, or checkout.
+- Sponsor and crypto payment entries are disabled placeholders only, with an explicit warning that no wallet address is published and crypto must not be sent to anyone claiming to be TradeForge or A.R.J.
+- Copy states plainly that Pro adds record-keeping/reporting tools only, with no signals, predictions, financial advice, or profit claims.
+- Documented Pro & Support in `GUIDE.md`, the in-app guide, and `README.md`; service worker cache bumped to `tradeforge-v6`.
+
+### Usability and attribution pass (2026-12-16)
+
+- First run now shows three tappable starting steps (set balance and risk limit, calculate position size, log a trade) instead of five blank stat cards, an empty equity panel, and a data-free tiltmeter gauge; those appear after the first recorded trade. The weekly share button is hidden until trades exist.
+- Analytics and Weekly Review show a short empty state with a direct button to the Journal instead of blank tables, misleading "clean week" text, and empty panels.
+- Journal form marks the only required fields (Symbol, Entry, Exit, Size) and groups optional costs, contract, target, and currency conversion under a clearly labeled expandable section that opens automatically when editing a trade that uses them. Risk Gate marks required fields, states that the result updates automatically, shows the balance and risk limit in use, and keeps itemized estimated costs visible while grouping contract and currency conversion.
+- Attribution audit: A.R.J is the only person/creator name in the app and repository; visible GitHub addresses (github.com/ARJ-CODEX and github.com/ARJ-CODEX/tradeforge) were added to the footer, README, guide, share card, and package metadata. Functional third-party platform names remain only where technically necessary (for example dependency metadata in lockfiles), never as credit.
+- Service worker cache bumped to `tradeforge-v5` for the changed shell.
+
+### Risk transparency pass (2026-12-16)
+
+- Added itemized optional USD cost inputs — fees, spread, slippage, and funding/other — to both the journal and the Risk Gate, replacing the single opaque cost total. Costs are stored per trade, included in JSON backups, and exported/imported as `spreadCost`, `slippageCost`, and `fundingCost` CSV columns (older files import with zero for missing costs).
+- Fixed planned risk percentage ignoring recorded costs: the figure compared with the risk limit is now stop-distance risk plus costs. R multiples keep the conventional stop-distance denominator, so a stop-out that paid costs reads below -1R; the distinction is documented in the guide.
+- Risk Gate results now break the budget down (stop-distance risk, each cost item, unused budget from rounding down), show gross and net reward at target, and flag when estimated costs consume the full gross reward. A floating-point guard steps size down if step rounding would push planned risk over budget.
+- Fixed non-USD quote currencies being silently treated as USD for crypto and stocks: an explicit USD-per-quote-unit rate is now required in every market, in the journal and the Risk Gate.
+- Fixed semicolon-CSV comma decimals not applying to camelCase alias columns (conversion rate, snapshots, and the new cost columns).
+- Added expectancy in R with its sample size, total recorded costs, and break-even win rate to Analytics, with sample-only, no-prediction wording.
+- Service worker cache bumped to `tradeforge-v4` for the changed shell.
+
 ### Deep bug-hunt pass (2026-12-16)
 
 - Fixed manifest and document-head icons declaring PNG sizes/types for `icon.svg`; they now reference the real 192/512/maskable PNG files, the 180px Apple touch icon, and `favicon.ico`, with shortcut icons.

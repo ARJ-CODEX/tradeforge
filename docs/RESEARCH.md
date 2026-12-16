@@ -95,3 +95,25 @@ and position-size calculators. TradeForge includes these locally at no cost.
 Broker auto-import, cloud sync, and live market data are intentionally out of
 scope for this local-first release; they would require accounts, credentials,
 and network permissions that the current design avoids.
+
+## R multiples, expectancy, and cost transparency (2026-12-16 re-check)
+
+- 1R is the initial planned monetary risk, conventionally stop distance
+  multiplied by position size (and contract/conversion where applicable);
+  an R multiple is net result divided by 1R. Expectancy is the average net
+  result per trade, equivalently win rate x average win - loss rate x
+  average loss, and expectancy in R is the average net R multiple. Costs
+  must be included in net results or expectancy is overstated, and small
+  samples make expectancy an unreliable estimate of any future edge.
+  Sources: https://nobilora.com/trading-expectancy-strategy-edge/ and
+  https://enlightenedstocktrading.com/expectancy-in-trading/
+- Decision: keep the R denominator as stop-distance risk so cost drag shows
+  as stop-outs below -1R, but compare planned risk (stop risk plus recorded
+  fees, spread, slippage, and funding) with the risk limit. Itemize the four
+  cost components in the journal, the Risk Gate, CSV, and JSON instead of one
+  opaque total, and report expectancy in USD and R with the R sample size
+  and break-even win rate. No profit claims or advice language is used.
+- Decision: require an explicit USD conversion rate for every non-USD quote
+  currency in every market, not only forex; a hidden USD assumption for
+  EUR-priced stocks or crypto pairs misprices risk exactly like the earlier
+  untouched-default-1 bug.

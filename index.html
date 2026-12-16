@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="A.R.J" />
   <meta name="description" content="TradeForge — a fast, private, local-first trading journal with a pre-trade risk gate and a discipline tiltmeter for crypto, forex, and stocks." />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#0A0A0C" />
@@ -42,6 +43,7 @@
             <button type="button" role="menuitem" data-menu-view="journal">📒 Journal</button>
             <button type="button" role="menuitem" data-menu-view="risk">🚦 Risk Gate</button>
             <button type="button" role="menuitem" data-menu-view="review">🔍 Weekly Review</button>
+            <button type="button" role="menuitem" data-menu-view="pro">⭐ Pro &amp; Support</button>
             <hr />
             <button type="button" role="menuitem" id="menu-settings">⚙️ Settings &amp; data</button>
             <button type="button" role="menuitem" id="menu-back">← Back</button>
@@ -57,19 +59,22 @@
       <button class="tab-btn" id="tab-journal" data-view="journal" role="tab" aria-selected="false" aria-controls="view-journal" tabindex="-1">📒 Journal</button>
       <button class="tab-btn" id="tab-risk" data-view="risk" role="tab" aria-selected="false" aria-controls="view-risk" tabindex="-1">🚦 Risk Gate</button>
       <button class="tab-btn" id="tab-review" data-view="review" role="tab" aria-selected="false" aria-controls="view-review" tabindex="-1">🔍 Review</button>
+      <button class="tab-btn" id="tab-pro" data-view="pro" role="tab" aria-selected="false" aria-controls="view-pro" tabindex="-1">⭐ Pro &amp; Support</button>
     </nav>
 
     <!-- ======= Dashboard ======= -->
     <section class="view active" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
       <div class="panel getting-started" id="getting-started" hidden>
-        <h3 class="panel-title">Getting started</h3>
-        <ol class="steps">
-          <li><b>⚙️ Settings</b> — set your account balance and risk limit (top right).</li>
-          <li><b>🚦 Risk Gate</b> — calculate position size before entry.</li>
-          <li><b>📒 Journal</b> — record the result, emotion, and mistakes.</li>
-        </ol>
+        <h3 class="panel-title">Start here — three steps</h3>
+        <p class="hint-line">TradeForge is a local trading journal and pre-trade risk calculator. No account, no sign-up: your data stays on this device. Do these in order, or jump straight to the step you need.</p>
+        <div class="start-actions">
+          <button type="button" class="btn btn-primary start-action" id="gs-settings">1 · Set balance &amp; risk limit</button>
+          <button type="button" class="btn btn-ghost start-action" id="gs-risk">2 · Calculate position size (Risk Gate)</button>
+          <button type="button" class="btn btn-ghost start-action" id="gs-journal">3 · Log a trade (Journal)</button>
+        </div>
+        <p class="hint-line">Your dashboard statistics, equity curve, and discipline tiltmeter appear here after your first recorded trade.</p>
       </div>
-      <div class="stat-grid">
+      <div class="stat-grid" id="dash-stats">
         <div class="stat-card"><span class="stat-value" id="d-trades">0</span><span class="stat-label">Trades</span></div>
         <div class="stat-card"><span class="stat-value" id="d-winrate">—</span><span class="stat-label">Win rate</span></div>
         <div class="stat-card"><span class="stat-value" id="d-totalr">—</span><span class="stat-label">Total R</span></div>
@@ -77,14 +82,14 @@
         <div class="stat-card gold"><span class="stat-value" id="d-net">—</span><span class="stat-label">Net P&L (USD)</span></div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="equity-panel">
         <h3 class="panel-title">Equity curve — cumulative P&L</h3>
         <canvas id="equity-canvas" class="chart" height="220" role="img" aria-label="Equity curve chart" aria-describedby="equity-summary"></canvas>
         <p class="chart-summary" id="equity-summary"></p>
         <p class="chart-empty" id="equity-empty">The equity curve appears after the first recorded trade.</p>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="tilt-panel">
         <h3 class="panel-title">Tiltmeter — discipline over your last 10 trades</h3>
         <div class="tilt-wrap">
           <canvas id="tilt-canvas" width="260" height="160" role="img" aria-label="Discipline tiltmeter gauge" aria-describedby="tilt-insight"></canvas>
@@ -102,6 +107,12 @@
     <!-- ======= Analytics ======= -->
     <section class="view" id="view-analytics" role="tabpanel" aria-labelledby="tab-analytics" tabindex="0">
       <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Analytics</span></div>
+      <div class="panel empty-state" id="analytics-empty" hidden>
+        <h3 class="panel-title">No analytics yet</h3>
+        <p class="hint-line">Streaks, expectancy, drawdown, and performance by market, setup, symbol, and day of week appear here after your first recorded trade.</p>
+        <button type="button" class="btn btn-primary" data-goto="journal">Log your first trade</button>
+      </div>
+      <div id="analytics-content">
       <div class="stat-grid">
         <div class="stat-card"><span class="stat-value" id="a-streak-now">—</span><span class="stat-label">Current streak</span></div>
         <div class="stat-card"><span class="stat-value" id="a-streak-win">—</span><span class="stat-label">Best win streak</span></div>
@@ -112,6 +123,7 @@
         <div class="stat-card"><span class="stat-value" id="a-avgloss">—</span><span class="stat-label">Average loss</span></div>
         <div class="stat-card"><span class="stat-value" id="a-avgr">—</span><span class="stat-label">Average R</span></div>
       </div>
+      <p class="hint-line" id="a-expectancy-note" aria-live="polite"></p>
 
       <div class="panel">
         <h3 class="panel-title">Performance by day of week</h3>
@@ -130,6 +142,7 @@
         <div class="table-scroll" tabindex="0" aria-label="Performance by setup table"><table class="analytics-table" id="tbl-setups"><caption>Performance by setup</caption></table></div>
         <p class="list-empty" id="setups-empty">Tag trades with a setup name (e.g. "breakout") in the journal to unlock this table.</p>
       </div>
+      </div>
     </section>
 
     <!-- ======= Journal ======= -->
@@ -137,6 +150,7 @@
       <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Journal</span></div>
       <form class="panel trade-form" id="trade-form" autocomplete="off">
         <h3 class="panel-title">Log a trade</h3>
+        <p class="hint-line">Only <b>Symbol</b>, <b>Entry</b>, <b>Exit</b>, and <b>Size</b> are required (marked *). Everything else is optional and can be added now or by editing the trade later.</p>
         <div class="form-row">
           <label>Market
             <select id="t-market">
@@ -145,7 +159,7 @@
               <option value="stocks">Stocks</option>
             </select>
           </label>
-          <label>Symbol
+          <label>Symbol *
             <input type="text" id="t-symbol" placeholder="BTCUSDT" maxlength="16" required />
           </label>
           <label>Direction
@@ -156,25 +170,34 @@
           </label>
         </div>
         <div class="form-row">
-          <label>Entry <input type="number" id="t-entry" step="any" min="0" required /></label>
-          <label>Stop <input type="number" id="t-stop" step="any" min="0" /></label>
-          <label>Exit <input type="number" id="t-exit" step="any" min="0" required /></label>
-          <label id="t-size-label">Units <input type="number" id="t-size" step="any" min="0" required /></label>
+          <label>Entry price * <input type="number" id="t-entry" step="any" min="0" required /></label>
+          <label>Stop price (optional, needed for R) <input type="number" id="t-stop" step="any" min="0" /></label>
+          <label>Exit price * <input type="number" id="t-exit" step="any" min="0" required /></label>
+          <label id="t-size-label">Units * <input type="number" id="t-size" step="any" min="0" required /></label>
+        </div>
+        <details class="advanced" id="t-advanced">
+          <summary>Optional: costs, contract, target &amp; currency conversion</summary>
+          <p class="field-help">Costs you enter here are subtracted from profit and loss item by item. Costs you leave at 0 are excluded, so unrecorded costs make results look better than they were.</p>
+          <div class="form-row">
           <label>Contract (units per 1)
             <input type="number" id="t-contract" step="any" min="0" />
           </label>
           <label>Target (optional) <input type="number" id="t-target" step="any" min="0" /></label>
-          <label>Fees / costs (USD) <input type="number" id="t-fees" step="any" min="0" value="0" /></label>
-        </div>
-        <div class="form-row" id="t-fx-row" hidden>
+          <label>Fees (USD) <input type="number" id="t-fees" step="any" min="0" value="0" /></label>
+          <label>Spread cost (USD, optional) <input type="number" id="t-spread" step="any" min="0" value="0" /></label>
+          <label>Slippage cost (USD, optional) <input type="number" id="t-slippage" step="any" min="0" value="0" /></label>
+          <label>Funding / other (USD, optional) <input type="number" id="t-funding" step="any" min="0" value="0" /></label>
+          </div>
+        <div class="form-row" id="t-fx-row">
           <label>Quote currency
             <input type="text" id="t-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="t-fx-help" />
           </label>
           <label>USD per 1 quote unit
             <input type="number" id="t-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="t-fx-help" />
           </label>
-          <p class="field-help" id="t-fx-help">Example: for USD/JPY, enter the USD value of 1 JPY (about 1 ÷ USD/JPY rate).</p>
+          <p class="field-help" id="t-fx-help">Leave quote as USD for USD-priced trades. For any other quote currency (for example USD/JPY), enter the USD value of 1 quote unit (about 1 ÷ USD/JPY rate). It is required, never assumed to be 1.</p>
         </div>
+        </details>
         <div class="form-row">
           <label>Emotion
             <select id="t-emotion">
@@ -224,7 +247,7 @@
         </div>
         <p class="list-count" id="list-count" aria-live="polite"></p>
         <ul class="trade-list" id="trade-list"></ul>
-        <p class="list-empty" id="list-empty">No trades recorded yet.</p>
+        <p class="list-empty" id="list-empty">No trades recorded yet. Fill in Symbol, Entry, Exit, and Size above, then press “Log Trade” — your trades will be listed here.</p>
         <button type="button" class="btn btn-ghost" id="list-more" hidden>Show more trades</button>
       </div>
     </section>
@@ -234,9 +257,10 @@
       <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Risk Gate</span></div>
       <form class="panel risk-form" id="risk-form" autocomplete="off">
         <h3 class="panel-title">🚦 Pre-trade risk gate</h3>
-        <p class="hint-line">Estimate position size from your risk budget. Results exclude unexpected fees, spread widening, slippage, funding, and price gaps unless you include an estimated-cost allowance.</p>
+        <p class="hint-line" id="r-balance-line" aria-live="polite"></p>
+        <p class="hint-line">Enter <b>Risk %</b>, <b>Entry</b>, and <b>Stop</b> (marked *) — the position size updates automatically as you type, there is no calculate button to press. Estimate position size from your risk budget. Add optional estimated fees, spread, slippage, and funding costs below; they reduce the budget before sizing. Anything you do not enter — and unexpected spread widening or price gaps — is excluded, so the realized loss can exceed the estimate. This is a calculation aid, not financial advice.</p>
         <div class="form-row">
-          <label>Risk %
+          <label>Risk % *
             <input type="number" id="r-risk" step="any" min="0.01" max="10" aria-describedby="r-risk-help" />
           </label>
           <label>Market
@@ -258,21 +282,32 @@
         </div>
         <p class="field-help" id="r-risk-help">Risk is capped at 10% per trade by design.</p>
         <div class="form-row">
-          <label>Entry <input type="number" id="r-entry" step="any" min="0" /></label>
-          <label>Stop <input type="number" id="r-stop" step="any" min="0" /></label>
-          <label>Target <input type="number" id="r-target" step="any" min="0" /></label>
-          <label>Contract (units per 1) <input type="number" id="r-contract" step="any" min="0" /></label>
-          <label>Estimated costs (USD) <input type="number" id="r-costs" step="any" min="0" value="0" /></label>
+          <label>Entry price * <input type="number" id="r-entry" step="any" min="0" /></label>
+          <label>Stop price * <input type="number" id="r-stop" step="any" min="0" /></label>
+          <label>Target price (optional) <input type="number" id="r-target" step="any" min="0" /></label>
         </div>
-        <div class="form-row" id="r-fx-row" hidden>
+        <p class="field-help">Optional estimated costs (USD) — deducted from your risk budget before sizing, so entering them makes the position smaller and the planned loss honest:</p>
+        <div class="form-row">
+          <label>Est. fees (USD, optional) <input type="number" id="r-cost-fees" step="any" min="0" value="0" /></label>
+          <label>Est. spread (USD, optional) <input type="number" id="r-cost-spread" step="any" min="0" value="0" /></label>
+          <label>Est. slippage (USD, optional) <input type="number" id="r-cost-slippage" step="any" min="0" value="0" /></label>
+          <label>Est. funding / other (USD, optional) <input type="number" id="r-cost-funding" step="any" min="0" value="0" /></label>
+        </div>
+        <details class="advanced" id="r-advanced">
+          <summary>Optional: contract size &amp; currency conversion</summary>
+          <div class="form-row">
+            <label>Contract (units per 1) <input type="number" id="r-contract" step="any" min="0" /></label>
+          </div>
+        <div class="form-row" id="r-fx-row">
           <label>Quote currency
             <input type="text" id="r-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" />
           </label>
           <label>USD per 1 quote unit
             <input type="number" id="r-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="r-fx-help" />
           </label>
-          <p class="field-help" id="r-fx-help">Required for forex pairs whose quote currency is not USD. Example: USD/JPY uses about 1 ÷ the USD/JPY rate.</p>
+          <p class="field-help" id="r-fx-help">Leave quote as USD for USD-priced trades. Required for any non-USD quote currency. Example: USD/JPY uses about 1 ÷ the USD/JPY rate.</p>
         </div>
+        </details>
         <div class="risk-output" id="risk-output" aria-live="polite">
           <p class="risk-hint">Fill entry + stop to forge your position size.</p>
         </div>
@@ -282,6 +317,12 @@
     <!-- ======= Review ======= -->
     <section class="view" id="view-review" role="tabpanel" aria-labelledby="tab-review" tabindex="0">
       <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Weekly Review</span></div>
+      <div class="panel empty-state" id="review-empty" hidden>
+        <h3 class="panel-title">Nothing to review yet</h3>
+        <p class="hint-line" id="review-empty-text">Your weekly discipline review appears here after you record a trade this week.</p>
+        <button type="button" class="btn btn-primary" data-goto="journal">Log a trade</button>
+      </div>
+      <div id="review-content">
       <div class="panel">
         <h3 class="panel-title">This week</h3>
         <div class="stat-grid compact">
@@ -304,14 +345,76 @@
         <ul class="insight-list" id="mistake-insights"></ul>
         <p class="list-empty" id="mistake-empty">No mistakes tagged yet — keep it that way! 🛡</p>
       </div>
+      </div>
+    </section>
+
+
+    <!-- ======= Pro & Support ======= -->
+    <section class="view" id="view-pro" role="tabpanel" aria-labelledby="tab-pro" tabindex="0">
+      <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Pro &amp; Support</span></div>
+
+      <div class="panel pro-status-panel">
+        <h3 class="panel-title">Your plan</h3>
+        <p class="pro-plan-line"><span class="pro-badge" id="pro-plan-badge">Free</span>
+          <span id="pro-plan-summary">You are on the free plan. Every feature that exists in TradeForge today is included in Free — nothing you use now is locked or time-limited.</span></p>
+        <p class="hint-line" id="pro-entitlement-detail" aria-live="polite"></p>
+        <p class="hint-line">TradeForge Pro is planned, not on sale yet. No price has been set and there is no checkout in this build. Pro would add record-keeping and reporting tools only: it does not provide trading signals, predictions, or financial advice, and it cannot improve or guarantee trading results.</p>
+      </div>
+
+      <div class="panel">
+        <h3 class="panel-title">Free — included now</h3>
+        <ul class="pro-feature-list" id="pro-free-list"></ul>
+      </div>
+
+      <div class="panel">
+        <h3 class="panel-title">Planned Pro — in development, not available yet</h3>
+        <p class="hint-line">These are planned features. They are not built yet, cannot be bought yet, and are listed so you can see the direction honestly — not as a promise of a release date.</p>
+        <ul class="pro-feature-list" id="pro-planned-list"></ul>
+      </div>
+
+      <form class="panel" id="license-form" autocomplete="off">
+        <h3 class="panel-title">Activate a license key</h3>
+        <p class="hint-line" id="license-state-line">License activation is not open yet: A.R.J has not issued TradeForge license keys, so no key can activate Pro in this build. You can check a key's format below; a well-formed key is not proof of purchase and grants nothing until activation opens. Your key is checked on this device only and is never stored or sent anywhere.</p>
+        <div class="form-row">
+          <label class="notes-label">License key
+            <input type="text" id="license-key" placeholder="TF-PRO-XXXX-XXXX-XXXX-XXXX" maxlength="64" spellcheck="false" autocapitalize="characters" aria-describedby="license-help license-status" />
+          </label>
+        </div>
+        <p class="field-help" id="license-help">Expected format: TF-PRO-XXXX-XXXX-XXXX-XXXX. The X characters are placeholders showing the format, not a real key.</p>
+        <p class="license-status" id="license-status" role="status" aria-live="polite"></p>
+        <div class="editor-actions">
+          <button type="button" class="btn btn-ghost" id="license-remove" hidden>Remove activation from this device</button>
+          <button type="submit" class="btn btn-primary" id="license-activate">Check &amp; activate</button>
+        </div>
+      </form>
+
+      <div class="panel">
+        <h3 class="panel-title">Support &amp; sponsorship</h3>
+        <p class="hint-line">Questions, bug reports, and feature requests go through the project page:
+          <a href="https://github.com/ARJ-CODEX/tradeforge" target="_blank" rel="noopener">github.com/ARJ-CODEX/tradeforge</a>.
+          Support covers using TradeForge; it is not financial advice.</p>
+        <div class="pro-support-grid">
+          <div class="pro-support-card">
+            <h4>Sponsor</h4>
+            <p>A sponsor link is not configured yet. When A.R.J publishes one, it will appear here and on the project page.</p>
+            <button type="button" class="btn btn-ghost btn-small" disabled aria-disabled="true">Sponsor link — coming soon</button>
+          </div>
+          <div class="pro-support-card">
+            <h4>Crypto payment</h4>
+            <p>Crypto checkout is not configured and no wallet address is published in this build. Do not send crypto to any address claiming to be TradeForge or A.R.J — it is not from this app.</p>
+            <button type="button" class="btn btn-ghost btn-small" disabled aria-disabled="true">Crypto checkout — not configured</button>
+          </div>
+        </div>
+        <p class="hint-line">By A.R.J · <a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener">github.com/ARJ-CODEX</a></p>
+      </div>
     </section>
 
     <footer class="footer">
       <p>
-        By
-        <a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener">A.R.J</a>
+        By A.R.J ·
+        <a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener">github.com/ARJ-CODEX</a>
         · Local browser storage with exportable backups ·
-        <a href="https://github.com/ARJ-CODEX/tradeforge" target="_blank" rel="noopener">Source code</a>
+        <a href="https://github.com/ARJ-CODEX/tradeforge" target="_blank" rel="noopener">github.com/ARJ-CODEX/tradeforge</a>
       </p>
     </footer>
 

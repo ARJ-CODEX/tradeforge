@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v3/);
+  assert.match(sw, /tradeforge-v7/);
   assert.match(sw, /response\.ok/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -402,7 +402,7 @@ test("guide is CSP-safe, complete, and synced with GUIDE.md", () => {
   assert.doesNotMatch(guide, /createElement\(['"]style['"]\)/);
   assert.match(css, /\.arj-guide-panel/);
   assert.match(guide, /aria-modal/);
-  for (const heading of ["## Getting started", "## Risk Gate", "## Import and export", "## Data safety", "## Troubleshooting", "## License"]) {
+  for (const heading of ["## Getting started", "## Risk Gate", "## Import and export", "## Pro and Support", "## Data safety", "## Troubleshooting", "## License"]) {
     assert.ok(guideMd.includes(heading), heading);
     assert.ok(guide.includes(heading), `in-app guide has ${heading}`);
   }
@@ -424,4 +424,334 @@ test("app guards storage failure, unsaved work, and large journals", () => {
   assert.match(html, /id="a-expectancy"/);
   assert.match(html, /id="storage-info"/);
   assert.doesNotMatch(html, /id="[tr]-conversion"[^>]*value="1"/);
+});
+
+test("itemized costs flow into PnL, planned risk percent, and R", () => {
+  const { trade } = Core.normalizeTrade({
+    ...baseTrade, exit: 90, fees: 2, spreadCost: 1, slippageCost: 1.5, fundingCost: 0.5,
+    balanceSnapshot: 1000,
+  });
+  assert.equal(Core.tradeCosts(trade), 5);
+  assert.equal(trade.pnl, -25); // -20 price move - 5 costs
+  assert.equal(Core.tradeRiskAmount(trade), 20); // stop-distance risk (1R)
+  assert.equal(Core.tradePlannedRisk(trade), 25); // stop + costs
+  assert.equal(Core.tradeRiskPct(trade), 2.5); // limit comparison includes costs
+  assert.equal(Core.tradeR(trade), -1.25); // stop-out plus costs reads below -1R
+  for (const field of ["spreadCost", "slippageCost", "fundingCost"]) {
+    assert.ok(Core.normalizeTrade({ ...baseTrade, [field]: -1 }).error, field);
+    assert.ok(Core.normalizeTrade({ ...baseTrade, [field]: 1e308 }).error, field);
+  }
+  // Legacy records without the new fields still load with zero extra costs.
+  const legacy = Core.normalizeTrade({ ...baseTrade, fees: 3 }).trade;
+  assert.equal(legacy.spreadCost, 0);
+  assert.equal(Core.tradeCosts(legacy), 3);
+});
+
+test("CSV round-trips itemized costs, including semicolon decimals", () => {
+  const { trade } = Core.normalizeTrade({
+    ...baseTrade, fees: 1.25, spreadCost: 0.5, slippageCost: 0.75, fundingCost: 0.25,
+  });
+  const csv = Core.tradesToCsv([trade]);
+  assert.match(csv.split("\r\n")[0], /fees,spreadCost,slippageCost,fundingCost,pnl/);
+  const back = Core.parseCsvTrades(csv).trades[0];
+  assert.equal(Core.tradeCosts(back), 2.75);
+  assert.equal(back.pnl, trade.pnl);
+  const eu = "date;market;symbol;direction;entry;stop;exit;size;fees;spreadcost;slippagecost;fundingcost\n" +
+    "2026-12-14;crypto;BTCUSDT;long;100;90;110;1;0,5;0,25;0,25;1";
+  const parsed = Core.parseCsvTrades(eu).trades[0];
+  assert.equal(Core.tradeCosts(parsed), 2);
+  assert.equal(parsed.pnl, 8);
+});
+
+test("Risk Gate itemizes costs and reports budget transparency", () => {
+  const result = Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "stocks", direction: "long",
+    entry: 100, stop: 93, target: 121,
+    costBreakdown: { fees: 2, spreadCost: 1, slippageCost: 1.5, fundingCost: 0.5 },
+  });
+  assert.equal(result.estimatedCosts, 5);
+  assert.deepEqual(result.costBreakdown, { fees: 2, spreadCost: 1, slippageCost: 1.5, fundingCost: 0.5 });
+  assert.equal(result.size, 13);
+  assert.equal(result.stopRisk, 91);
+  assert.equal(result.plannedRisk, 96);
+  assert.equal(result.unusedBudget, 4);
+  assert.equal(result.grossReward, 273);
+  assert.equal(result.reward, 268);
+  assert.equal(result.costsExceedReward, false);
+  // Legacy single-value allowance still works.
+  const legacy = Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "stocks", direction: "long",
+    entry: 100, stop: 93, estimatedCosts: 5,
+  });
+  assert.equal(legacy.plannedRisk, 96);
+  // Costs that consume the reward are flagged, and negative costs rejected.
+  const eaten = Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "crypto", direction: "long",
+    entry: 100, stop: 90, target: 101, costBreakdown: { fundingCost: 50 },
+  });
+  assert.equal(eaten.costsExceedReward, true);
+  assert.match(Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "crypto", direction: "long",
+    entry: 100, stop: 90, costBreakdown: { spreadCost: -1 },
+  }).error, /zero or greater/);
+});
+
+test("planned risk never exceeds budget across markets and cost mixes", () => {
+  let checked = 0;
+  for (const market of ["crypto", "forex", "stocks"]) {
+    for (const balance of [137, 1000, 9999.99, 250000]) {
+      for (const riskPct of [0.1, 0.33, 1, 2.5, 10]) {
+        for (const costs of [0, 0.01, 3.33]) {
+          const result = Core.calculateRisk({
+            balance, riskPct, market, direction: "long",
+            entry: 123.45, stop: 117.89, target: 140,
+            costBreakdown: { fees: costs },
+          });
+          if (result.error) continue;
+          checked += 1;
+          assert.ok(result.plannedRisk <= result.riskBudget + 1e-9,
+            `${market} ${balance} ${riskPct} ${costs}: ${result.plannedRisk} > ${result.riskBudget}`);
+          assert.ok(Math.abs(result.stopRisk + result.estimatedCosts - result.plannedRisk) < 1e-9);
+          assert.ok(Math.abs(result.plannedRisk + result.unusedBudget - result.riskBudget) < 1e-6);
+        }
+      }
+    }
+  }
+  assert.ok(checked > 100, `checked ${checked}`);
+});
+
+test("non-USD quote conversion is required for every market", () => {
+  for (const market of ["crypto", "stocks", "forex"]) {
+    assert.match(Core.calculateRisk({
+      balance: 10000, riskPct: 1, market, direction: "long",
+      entry: 100, stop: 90, quoteCurrency: "EUR",
+    }).error, /USD value/, market);
+    assert.match(Core.normalizeTrade(
+      { ...baseTrade, market, quoteCurrency: "EUR", conversionRate: "" },
+      { requireConversionRate: true }
+    ).error, /USD value/, market);
+  }
+  const converted = Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "stocks", direction: "long",
+    entry: 100, stop: 90, quoteCurrency: "EUR", conversionRate: 1.1,
+  });
+  assert.equal(converted.size, 9); // 100 budget / (10 x 1.1) = 9.09 -> 9 shares
+  assert.ok(converted.plannedRisk <= 100);
+});
+
+test("expectancy in R, total costs, and break-even win rate are reported", () => {
+  const { trades } = Core.normalizeTrades([
+    { ...baseTrade, fees: 5 }, // +40 - 5 = +35, R = 35/20 = 1.75
+    { ...baseTrade, id: "t2", symbol: "ETHUSDT", exit: 80, notes: "loss", spreadCost: 5 }, // -45, R=-2.25
+    { ...baseTrade, id: "t3", symbol: "SOLUSDT", exit: 100, stop: 0, notes: "flat, no stop" },
+  ]);
+  const stats = Core.computeStats(trades);
+  assert.equal(stats.expectancy, -10 / 3);
+  assert.equal(stats.rSampleSize, 2); // no-stop trade has no R
+  assert.equal(stats.expectancyR, -0.25);
+  assert.equal(stats.avgR, stats.expectancyR);
+  assert.equal(stats.totalCosts, 10);
+  assert.ok(Math.abs(stats.breakevenWinRate - (45 / 80) * 100) < 1e-9);
+  const empty = Core.computeStats([]);
+  assert.equal(empty.expectancy, null);
+  assert.equal(empty.expectancyR, null);
+  assert.equal(empty.breakevenWinRate, null);
+});
+
+test("first run is immediately usable with clear empty states", () => {
+  const html = read("index.html");
+  const app = read("app.js");
+  // Tappable starting steps instead of instructions to hunt for icons.
+  for (const id of ["gs-settings", "gs-risk", "gs-journal"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(app, /gs-settings.*openSettings/s);
+  // Blank dashboard/analytics/review clutter is hidden until data exists.
+  for (const id of ["dash-stats", "equity-panel", "tilt-panel", "analytics-empty", "analytics-content", "review-empty", "review-content"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(app, /analytics-content.*trades\.length === 0/s);
+  assert.match(app, /review-content.*weekTrades\.length === 0/s);
+  assert.match(html, /data-goto="journal"/);
+  // Required fields are marked; optional groups are labeled, not hidden silently.
+  assert.match(html, /Only <b>Symbol<\/b>, <b>Entry<\/b>, <b>Exit<\/b>, and <b>Size<\/b> are required/);
+  assert.match(html, /id="t-advanced"/);
+  assert.match(html, /Optional: costs, contract, target/);
+  assert.match(app, /t-advanced.*open = Boolean/s);
+  assert.match(html, /id="r-balance-line"/);
+  assert.match(html, /updates automatically as you type/);
+  // Itemized estimated costs stay visible in the Risk Gate (not collapsed).
+  const riskSection = html.slice(html.indexOf('id="view-risk"'), html.indexOf('id="view-review"'));
+  assert.ok(riskSection.indexOf('id="r-cost-fees"') < riskSection.indexOf('id="r-advanced"'));
+});
+
+test("attribution names only A.R.J and shows the GitHub addresses", () => {
+  const html = read("index.html");
+  const readme = read("README.md");
+  const guideMd = read("GUIDE.md");
+  assert.match(html, /<meta name="author" content="A\.R\.J" \/>/);
+  for (const text of [html, readme, guideMd]) {
+    assert.ok(text.includes("https://github.com/ARJ-CODEX"), "profile URL");
+    assert.ok(text.includes("https://github.com/ARJ-CODEX/tradeforge"), "repository URL");
+  }
+  assert.ok(html.includes(">github.com/ARJ-CODEX<"), "visible profile address");
+  assert.ok(html.includes(">github.com/ARJ-CODEX/tradeforge<"), "visible repository address");
+  for (const pkg of ["desktop/package.json", "mobile/package.json"]) {
+    const parsed = JSON.parse(read(pkg));
+    assert.equal(parsed.author, "A.R.J", pkg);
+    assert.equal(parsed.homepage, "https://github.com/ARJ-CODEX/tradeforge", pkg);
+  }
+});
+
+test("Pro catalog keeps every released feature free and planned Pro locked", () => {
+  const released = Core.FEATURE_CATALOG.filter((feature) => feature.released);
+  assert.ok(released.length >= 7);
+  for (const feature of released) {
+    assert.equal(feature.tier, "free", feature.id);
+    assert.equal(Core.hasFeature(feature.id), true, feature.id);
+    assert.equal(Core.hasFeature(feature.id, Core.FREE_ENTITLEMENT), true, feature.id);
+  }
+  const planned = Core.FEATURE_CATALOG.filter((feature) => feature.tier === "pro");
+  assert.ok(planned.length >= 4);
+  for (const feature of planned) {
+    assert.equal(feature.released, false, feature.id);
+    assert.equal(Core.hasFeature(feature.id), false, feature.id);
+    // Even a verified entitlement cannot unlock an unreleased feature.
+    assert.equal(Core.hasFeature(feature.id, {
+      tier: "pro", status: "active", issuerVerified: true,
+      features: [feature.id], activatedAt: "2026-12-16", expiresAt: null,
+      keyFingerprint: "test-fingerprint",
+    }), false, feature.id);
+  }
+  assert.equal(Core.hasFeature("does-not-exist"), false);
+  assert.equal(new Set(Core.FEATURE_CATALOG.map((f) => f.id)).size, Core.FEATURE_CATALOG.length);
+});
+
+test("entitlement state validation rejects tampered, unverified, and expired records", () => {
+  const valid = {
+    tier: "pro", status: "active", issuerVerified: true,
+    features: ["advanced-reports", "journal", "injected-feature", "advanced-reports"],
+    activatedAt: "2026-12-01", expiresAt: "2027-12-01", keyFingerprint: "abc12345",
+  };
+  const normalized = Core.normalizeEntitlement(valid, new Date(2026, 11, 16));
+  assert.equal(normalized.tier, "pro");
+  assert.deepEqual(normalized.features, ["advanced-reports"]); // free/unknown ids dropped, deduped
+  for (const raw of [
+    null, "pro", [], { ...valid, tier: "free" }, { ...valid, status: "trial" },
+    { ...valid, issuerVerified: false }, { ...valid, issuerVerified: "true" },
+    { ...valid, keyFingerprint: "" }, { ...valid, keyFingerprint: "<script>" },
+    { ...valid, expiresAt: "not-a-date" }, { ...valid, expiresAt: "2026-02-30" },
+  ]) {
+    const result = Core.normalizeEntitlement(raw, new Date(2026, 11, 16));
+    assert.equal(result.tier, "free", JSON.stringify(raw));
+    assert.deepEqual(result.features, []);
+  }
+  const expired = Core.normalizeEntitlement(
+    { ...valid, expiresAt: "2026-12-15" }, new Date(2026, 11, 16));
+  assert.equal(expired.status, "expired");
+  assert.deepEqual(expired.features, []);
+  // Expiry day itself is still active.
+  assert.equal(Core.normalizeEntitlement(
+    { ...valid, expiresAt: "2026-12-16" }, new Date(2026, 11, 16)).status, "active");
+});
+
+test("license key format validation is strict and grants nothing by itself", () => {
+  assert.equal(Core.parseLicenseKey("").valid, false);
+  assert.equal(Core.parseLicenseKey("   ").valid, false);
+  assert.match(Core.parseLicenseKey("").error, /Enter a license key/);
+  // Format sample built from placeholders only; it is not a real key.
+  const sample = ["TF", "PRO", "XXXX", "XXXX", "XXXX", "XXXX"].join("-");
+  assert.deepEqual(Core.parseLicenseKey(`  ${sample.toLowerCase()}  `), { valid: true, key: sample });
+  for (const bad of [
+    "TF-PRO-XXXX-XXXX-XXXX", "TF-PRO-XXXX-XXXX-XXXX-XXXX-XXXX",
+    "TF-FREE-XXXX-XXXX-XXXX-XXXX", "TF-PRO-0000-XXXX-XXXX-XXXX",
+    "TF-PRO-OOOO-XXXX-XXXX-XXXX", "TF-PRO-1111-XXXX-XXXX-XXXX",
+    "TF-PRO-<script>-XXXX-XXXX", "x".repeat(65), null, undefined, 42,
+  ]) assert.equal(Core.parseLicenseKey(bad).valid, false, String(bad));
+  // No issuer is configured, so activation is honestly closed.
+  assert.equal(Core.licenseActivationState(), "issuer-not-configured");
+  assert.equal(Core.PRO_CONFIG.licenseIssuer.publicKeyJwk, null);
+});
+
+test("sponsor, crypto, and checkout are placeholders only — nothing invented", () => {
+  assert.equal(Core.FEATURE_FLAGS.checkout, false);
+  assert.equal(Core.FEATURE_FLAGS.sponsorLink, false);
+  assert.equal(Core.FEATURE_FLAGS.cryptoCheckout, false);
+  assert.equal(Core.PRO_CONFIG.priceLabel, null);
+  assert.equal(Core.PRO_CONFIG.checkoutUrl, null);
+  assert.equal(Core.PRO_CONFIG.sponsorUrl, null);
+  assert.equal(Core.PRO_CONFIG.crypto.provider, null);
+  assert.equal(Core.PRO_CONFIG.crypto.walletAddress, null);
+  assert.equal(Core.PRO_CONFIG.crypto.network, null);
+  const html = read("index.html");
+  const app = read("app.js");
+  // No wallet-address-shaped strings or payment links anywhere in the shell.
+  assert.doesNotMatch(html + app, /\b(0x[a-fA-F0-9]{40}|bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/);
+  assert.doesNotMatch(html, /href="https:\/\/(?!github\.com\/ARJ-CODEX)/);
+  assert.match(html, /Crypto checkout — not configured/);
+  assert.match(html, /Do not send crypto to any address claiming to be TradeForge or A\.R\.J/);
+  assert.match(html, /Sponsor link — coming soon/);
+});
+
+test("Pro & Support UI is clear, honest, and makes no profit claims", () => {
+  const html = read("index.html");
+  const app = read("app.js");
+  const css = read("style.css");
+  const guideMd = read("GUIDE.md");
+  const readme = read("README.md");
+  for (const id of ["tab-pro", "view-pro", "pro-plan-badge", "pro-free-list", "pro-planned-list",
+    "license-form", "license-key", "license-status", "license-activate", "license-remove"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(html, /data-menu-view="pro"/);
+  assert.match(app, /"dashboard", "analytics", "journal", "risk", "review", "pro"/);
+  assert.match(app, /normalizeEntitlement\(loadJSON\("tradeforge\.entitlement"/);
+  assert.match(app, /licenseActivationState\(PRO_CONFIG, FEATURE_FLAGS\)/);
+  // The raw key is never persisted: only the entitlement key is written/removed.
+  assert.doesNotMatch(app, /localStorage\.setItem\([^)]*license/i);
+  assert.doesNotMatch(app, /saveJSON\("tradeforge\.entitlement"/);
+  assert.match(css, /\.pro-feature-badge\.planned/);
+  assert.match(css, /\.license-status\[data-kind="error"\]/);
+  for (const text of [html, guideMd, readme]) {
+    assert.match(text, /not on sale yet/);
+    assert.match(text, /cannot improve or guarantee trading results/);
+    assert.doesNotMatch(text, /guaranteed profit|profit guarantee|will make you|winning signals|beat the market/i);
+  }
+  assert.match(html, /nothing you use now is locked/i);
+  assert.match(guideMd, /## Pro and Support/);
+  assert.match(readme, /## Pro and Support/);
+});
+
+test("motion is smooth, compositor-friendly, and reduced-motion safe", () => {
+  const css = read("style.css");
+  const app = read("app.js");
+  const guide = read("guide.js");
+  // No layout-thrashing blanket transitions or scroll-repaint traps.
+  assert.doesNotMatch(css, /transition:\s*all/);
+  assert.doesNotMatch(css, /background-attachment:\s*fixed/);
+  // Backdrop blur only on single short-lived overlays (menu, modal), never
+  // on every panel or the sticky tab bar.
+  const panelBlock = css.match(/\.panel \{[^}]*\}/)[0];
+  assert.doesNotMatch(panelBlock, /backdrop-filter/);
+  assert.ok((css.match(/backdrop-filter/g) || []).length <= 4); // menu + modal, each with -webkit- prefix
+  // Animated states exist for clicks, menus, panels, loading, success/error.
+  for (const pattern of [/\.btn\.is-busy::after/, /@keyframes busy-spin/, /\.license-status\[data-kind="error"\]/,
+    /\.calc-pill, \.risk-card/, /details\.advanced\[open\]/, /\.arj-guide-backdrop\.closing/,
+    /\.view\.active \{ animation: view-in/, /\.toast\.show/]) {
+    assert.match(css, pattern, String(pattern));
+  }
+  // Reduced motion collapses animation/transition and smooth scrolling.
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*scroll-behavior: auto/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*animation: none !important/);
+  assert.match(app, /prefersReducedMotion\(\)/);
+  assert.match(guide, /prefers-reduced-motion: reduce/);
+  // Exit animations with timer cleanup; no orphaned timers on page hide.
+  assert.match(app, /menuCloseTimer/);
+  assert.match(app, /settingsCloseTimer/);
+  assert.match(app, /pagehide[\s\S]*clearTimeout\(menuCloseTimer\)/);
+  // Loading state is announced and always cleared.
+  assert.match(app, /aria-busy/);
+  assert.match(app, /finally \{[\s\S]*classList\.remove\("is-busy"\)/);
+  // Hidden views are not re-rendered on every change (jank with big journals).
+  assert.match(app, /dirtyViews/);
+  assert.match(app, /scheduleRender\(currentView\)/);
+  assert.doesNotMatch(app, /function renderAll\(\) \{\s*renderDashboard\(\);\s*renderAnalytics\(\);/);
 });

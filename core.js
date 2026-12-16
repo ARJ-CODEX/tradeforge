@@ -111,12 +111,24 @@
     return [...new Set(values.map((item) => canonical.get(cleanText(item, 40).toLowerCase())).filter(Boolean))];
   }
 
+  // Optional USD cost components. Fees, spread, slippage, and funding are
+  // recorded separately so cost drag stays visible instead of hiding inside
+  // one opaque total. Legacy records only have `fees`; the rest default to 0.
+  const COST_FIELDS = Object.freeze(["fees", "spreadCost", "slippageCost", "fundingCost"]);
+  function tradeCosts(trade) {
+    return COST_FIELDS.reduce((sum, field) => sum + Math.max(0, finite(trade?.[field]) || 0), 0);
+  }
+  function costBreakdownOf(source) {
+    const breakdown = {};
+    for (const field of COST_FIELDS) breakdown[field] = Math.max(0, finite(source?.[field]) || 0);
+    return breakdown;
+  }
+
   function tradePnl(trade) {
     const direction = trade.direction === "short" ? -1 : 1;
     const conversion = finite(trade.conversionRate);
     const rate = Number.isFinite(conversion) && conversion > 0 ? conversion : 1;
-    const fees = Math.max(0, finite(trade.fees) || 0);
-    return (trade.exit - trade.entry) * trade.size * trade.contract * direction * rate - fees;
+    return (trade.exit - trade.entry) * trade.size * trade.contract * direction * rate - tradeCosts(trade);
   }
 
   function tradeRiskAmount(trade) {
@@ -126,8 +138,17 @@
     return Math.abs(trade.entry - trade.stop) * trade.size * trade.contract * rate;
   }
 
+  // Planned loss if the stop fills: stop-distance risk plus recorded costs.
+  // This is the figure compared with the risk limit. R multiples keep the
+  // conventional stop-distance denominator, so a stop-out that also paid
+  // costs correctly reads below -1R and the cost drag stays visible.
+  function tradePlannedRisk(trade) {
+    const stopRisk = tradeRiskAmount(trade);
+    return stopRisk > 0 ? stopRisk + tradeCosts(trade) : 0;
+  }
+
   function tradeRiskPct(trade, settings = DEFAULT_SETTINGS) {
-    const risk = tradeRiskAmount(trade);
+    const risk = tradePlannedRisk(trade);
     const snapshot = finite(trade.balanceSnapshot);
     const balance = Number.isFinite(snapshot) && snapshot > 0 ? snapshot : finite(settings.balance);
     if (!risk || !Number.isFinite(balance) || balance <= 0) return null;
@@ -165,7 +186,18 @@
     const contractRaw = raw.contract === "" || raw.contract == null ? MARKETS[market].contract : finite(raw.contract);
     const stop = raw.stop === "" || raw.stop == null ? 0 : finite(raw.stop);
     const target = raw.target === "" || raw.target == null ? 0 : finite(raw.target);
-    const fees = raw.fees === "" || raw.fees == null ? 0 : finite(raw.fees);
+    const costRaw = {
+      fees: raw.fees,
+      spreadCost: raw.spreadCost ?? raw.spread,
+      slippageCost: raw.slippageCost ?? raw.slippage,
+      fundingCost: raw.fundingCost ?? raw.funding,
+    };
+    const costs = {};
+    for (const field of COST_FIELDS) {
+      const value = costRaw[field];
+      costs[field] = value === "" || value == null ? 0 : finite(value);
+    }
+    const fees = costs.fees;
     const conversionRate =
       raw.conversionRate === "" || raw.conversionRate == null ? 1 : finite(raw.conversionRate);
 
@@ -175,7 +207,11 @@
     if (!Number.isFinite(contractRaw) || contractRaw <= 0 || contractRaw > MAX_CONTRACT) return { error: "Contract must be greater than zero and within a supported range." };
     if (!Number.isFinite(stop) || stop < 0 || stop > MAX_PRICE) return { error: "Stop must be zero or greater and within a supported range." };
     if (!Number.isFinite(target) || target < 0 || target > MAX_PRICE) return { error: "Target must be zero or greater and within a supported range." };
-    if (!Number.isFinite(fees) || fees < 0 || fees > MAX_FEES) return { error: "Fees must be zero or greater and within a supported range." };
+    for (const field of COST_FIELDS) {
+      if (!Number.isFinite(costs[field]) || costs[field] < 0 || costs[field] > MAX_FEES) {
+        return { error: "Fees, spread, slippage, and funding costs must each be zero or greater and within a supported range." };
+      }
+    }
     if (!Number.isFinite(conversionRate) || conversionRate <= 0 || conversionRate > MAX_CONVERSION_RATE) {
       return { error: "Conversion rate must be greater than zero and within a supported range." };
     }
@@ -199,7 +235,7 @@
     const quoteCurrency = (cleanText(raw.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
     if (!/^[A-Z]{3}$/.test(quoteCurrency)) return { error: "Quote currency must be a three-letter code." };
     if (
-      market === "forex" && quoteCurrency !== "USD" && options.requireConversionRate &&
+      quoteCurrency !== "USD" && options.requireConversionRate &&
       (raw.conversionRate === "" || raw.conversionRate == null)
     ) {
       return { error: "Enter the USD value of one quote-currency unit for non-USD quote currency." };
@@ -239,6 +275,9 @@
       quoteCurrency,
       conversionRate,
       fees,
+      spreadCost: costs.spreadCost,
+      slippageCost: costs.slippageCost,
+      fundingCost: costs.fundingCost,
       emotion: EMOTIONS[emotionRaw] ? emotionRaw : "neutral",
       mistakes: normalizeMistakes(raw.mistakes),
       notes: cleanText(raw.notes, 500),
@@ -246,7 +285,7 @@
       riskLimitSnapshot,
     };
     const rawPnl = tradePnl(trade);
-    const rawRisk = tradeRiskAmount(trade);
+    const rawRisk = tradePlannedRisk(trade);
     if (!Number.isFinite(rawPnl) || Math.abs(rawPnl) > MAX_PNL || !Number.isFinite(rawRisk) || rawRisk > MAX_PNL) {
       return { error: "Trade values are too large to calculate safely. Check entry, exit, size, contract, and conversion rate." };
     }
@@ -271,6 +310,9 @@
       trade.quoteCurrency,
       trade.conversionRate,
       trade.fees,
+      trade.spreadCost || 0,
+      trade.slippageCost || 0,
+      trade.fundingCost || 0,
       trade.setup.toLowerCase(),
       trade.notes,
       trade.emotion,
@@ -377,7 +419,8 @@
 
   const CSV_HEADERS = Object.freeze([
     "date", "market", "symbol", "direction", "setup", "entry", "stop", "target",
-    "exit", "size", "contract", "quoteCurrency", "conversionRate", "fees", "pnl",
+    "exit", "size", "contract", "quoteCurrency", "conversionRate", "fees",
+    "spreadCost", "slippageCost", "fundingCost", "pnl",
     "r", "emotion", "mistakes", "notes", "balanceSnapshot", "riskLimitSnapshot",
   ]);
 
@@ -390,7 +433,8 @@
           trade.date, trade.market, trade.symbol, trade.direction, trade.setup,
           trade.entry, trade.stop || "", trade.target || "", trade.exit, trade.size,
           trade.contract, trade.quoteCurrency || "USD", trade.conversionRate || 1,
-          trade.fees || 0, round(tradePnl(trade), 2), r === null ? "" : round(r, 3),
+          trade.fees || 0, trade.spreadCost || 0, trade.slippageCost || 0,
+          trade.fundingCost || 0, round(tradePnl(trade), 2), r === null ? "" : round(r, 3),
           trade.emotion, (trade.mistakes || []).join("|"), trade.notes,
           trade.balanceSnapshot ?? "", trade.riskLimitSnapshot ?? "",
         ].map(csvCell).join(",");
@@ -415,19 +459,22 @@
       headers.forEach((header, index) => {
         if (header) raw[header] = cells[index] ?? "";
       });
-      // Accept the exported camelCase names after header lower-casing.
-      raw.quoteCurrency = raw.quotecurrency;
-      raw.conversionRate = raw.conversionrate;
-      raw.balanceSnapshot = raw.balancesnapshot;
-      raw.riskLimitSnapshot = raw.risklimitsnapshot;
       if (typeof raw.mistakes === "string") raw.mistakes = raw.mistakes.split("|").filter(Boolean);
       if (semicolon) {
-        for (const key of ["entry", "stop", "target", "exit", "size", "contract", "conversionrate", "fees", "balancesnapshot", "risklimitsnapshot"]) {
+        for (const key of ["entry", "stop", "target", "exit", "size", "contract", "conversionrate", "fees", "spreadcost", "slippagecost", "fundingcost", "spread", "slippage", "funding", "balancesnapshot", "risklimitsnapshot"]) {
           if (typeof raw[key] === "string" && /^-?\d+,\d+$/.test(raw[key].trim())) {
             raw[key] = raw[key].trim().replace(",", ".");
           }
         }
       }
+      // Accept the exported camelCase names after header lower-casing.
+      raw.quoteCurrency = raw.quotecurrency;
+      raw.conversionRate = raw.conversionrate;
+      raw.balanceSnapshot = raw.balancesnapshot;
+      raw.riskLimitSnapshot = raw.risklimitsnapshot;
+      raw.spreadCost = raw.spreadcost ?? raw.spread;
+      raw.slippageCost = raw.slippagecost ?? raw.slippage;
+      raw.fundingCost = raw.fundingcost ?? raw.funding;
       // A leading apostrophe is our spreadsheet-neutralization marker.
       for (const key of ["symbol", "setup", "notes"]) {
         if (typeof raw[key] === "string" && raw[key].startsWith("'")) raw[key] = raw[key].slice(1);
@@ -455,9 +502,21 @@
     const conversionRate = input.conversionRate === "" || input.conversionRate == null
       ? 1
       : finite(input.conversionRate);
-    const estimatedCosts = input.estimatedCosts === "" || input.estimatedCosts == null
+    // Optional USD cost allowance, itemized so the estimate stays auditable:
+    // fees, spread, expected slippage, and funding/other. The legacy single
+    // `estimatedCosts` value is still accepted and added as an extra
+    // allowance; callers should use one form or the other, not both.
+    const breakdownInput = isObject(input.costBreakdown) ? input.costBreakdown : input;
+    const costBreakdown = {};
+    for (const field of COST_FIELDS) {
+      const alias = { spreadCost: "spread", slippageCost: "slippage", fundingCost: "funding" }[field];
+      const value = breakdownInput[field] ?? (alias ? breakdownInput[alias] : undefined);
+      costBreakdown[field] = value === "" || value == null ? 0 : finite(value);
+    }
+    const legacyCosts = input.estimatedCosts === "" || input.estimatedCosts == null
       ? 0
       : finite(input.estimatedCosts);
+    const estimatedCosts = legacyCosts + COST_FIELDS.reduce((sum, field) => sum + costBreakdown[field], 0);
     const quoteCurrency = (cleanText(input.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
 
     if (!MARKETS[market]) return { error: "Choose a supported market." };
@@ -479,13 +538,14 @@
       return { error: "USD conversion rate must be greater than zero and within a supported range." };
     }
     if (
-      market === "forex" && quoteCurrency !== "USD" &&
+      quoteCurrency !== "USD" &&
       (input.conversionRate == null || input.conversionRate === "")
     ) {
       return { error: "Enter the USD value of one quote-currency unit." };
     }
-    if (!Number.isFinite(estimatedCosts) || estimatedCosts < 0 || estimatedCosts > MAX_FEES) {
-      return { error: "Estimated costs must be zero or greater and within a supported range." };
+    if (!Number.isFinite(legacyCosts) || legacyCosts < 0 || legacyCosts > MAX_FEES ||
+        COST_FIELDS.some((field) => !Number.isFinite(costBreakdown[field]) || costBreakdown[field] < 0 || costBreakdown[field] > MAX_FEES)) {
+      return { error: "Estimated fees, spread, slippage, and funding costs must each be zero or greater and within a supported range." };
     }
 
     const riskBudget = (balance * riskPct) / 100;
@@ -514,10 +574,19 @@
       if (size <= 0) return { error: "Risk budget is too small for a measurable position.", rawSize };
     }
 
-    const plannedRisk = round(size * perUnitRisk + estimatedCosts, 10);
-    const reward = target
-      ? round(Math.abs(target - entry) * contract * conversionRate * size - estimatedCosts, 10)
+    // Floating-point step rounding must never push planned risk over budget:
+    // step down until the budget holds exactly.
+    const decimals = market === "crypto" ? 8 : 2;
+    while (size > 0 && size * perUnitRisk + estimatedCosts > riskBudget + 1e-9) {
+      size = round(size - sizeStep, decimals);
+    }
+    if (size <= 0) return { error: "Risk budget is too small for a measurable position.", rawSize };
+    const stopRisk = round(size * perUnitRisk, 10);
+    const plannedRisk = round(stopRisk + estimatedCosts, 10);
+    const grossReward = target
+      ? round(Math.abs(target - entry) * contract * conversionRate * size, 10)
       : null;
+    const reward = grossReward === null ? null : round(grossReward - estimatedCosts, 10);
     return {
       direction,
       market,
@@ -529,7 +598,12 @@
       plannedRisk,
       plannedRiskPct: (plannedRisk / balance) * 100,
       estimatedCosts,
+      costBreakdown,
+      stopRisk,
+      unusedBudget: round(Math.max(0, riskBudget - plannedRisk), 10),
+      grossReward,
       reward,
+      costsExceedReward: reward !== null && reward <= 0,
       rewardRisk: reward === null ? null : reward / plannedRisk,
       quoteCurrency,
       conversionRate,
@@ -605,7 +679,117 @@
       largestLoss: losses ? list.reduce((worst, trade) => Math.min(worst, trade.pnl), 0) : null,
       totalR: rs.length ? rs.reduce((sum, value) => sum + value, 0) : null,
       avgR: rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null,
+      // Expectancy in R is the average net R multiple; only trades with a
+      // stop have an R, so the sample size is reported alongside it.
+      expectancyR: rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null,
+      rSampleSize: rs.length,
+      totalCosts: list.reduce((sum, trade) => sum + tradeCosts(trade), 0),
+      breakevenWinRate: wins && losses
+        ? ((grossLoss / losses) / (grossProfit / wins + grossLoss / losses)) * 100
+        : null,
     };
+  }
+
+
+  /* ---- Pro / Support: entitlements, feature flags, license keys ----
+     The free tier is complete and useful on its own: every feature that
+     exists today is free and is never gated. Planned Pro features are
+     catalogued here so the UI, entitlement checks, and a future checkout
+     all read one source of truth. A planned feature is usable only when
+     BOTH its release flag is on AND the stored entitlement grants it.
+     No checkout, sponsor link, crypto wallet, or license issuer is
+     configured in this build: the placeholders below stay null/false
+     until A.R.J supplies real values. Nothing here may invent a price,
+     a wallet address, or a payment link. */
+  const FEATURE_CATALOG = Object.freeze([
+    Object.freeze({ id: "journal", name: "Trade journal (add, edit, duplicate, delete, filter)", tier: "free", released: true }),
+    Object.freeze({ id: "dashboard", name: "Dashboard, equity curve, and discipline tiltmeter", tier: "free", released: true }),
+    Object.freeze({ id: "analytics", name: "Analytics by market, setup, symbol, day, emotion, and mistake", tier: "free", released: true }),
+    Object.freeze({ id: "risk-gate", name: "Risk Gate position-size calculator with itemized costs", tier: "free", released: true }),
+    Object.freeze({ id: "weekly-review", name: "Weekly Review and shareable weekly summary card", tier: "free", released: true }),
+    Object.freeze({ id: "import-export", name: "JSON backup and CSV import/export", tier: "free", released: true }),
+    Object.freeze({ id: "offline", name: "Offline use after first load (web) and local-only data", tier: "free", released: true }),
+    Object.freeze({ id: "advanced-reports", name: "Monthly and yearly review reports", tier: "pro", released: false }),
+    Object.freeze({ id: "multi-account", name: "Multiple account profiles with separate journals", tier: "pro", released: false }),
+    Object.freeze({ id: "encrypted-backup", name: "Password-encrypted backup files", tier: "pro", released: false }),
+    Object.freeze({ id: "broker-import-presets", name: "Broker CSV import presets", tier: "pro", released: false }),
+    Object.freeze({ id: "custom-taxonomy", name: "Custom emotion and mistake tags", tier: "pro", released: false }),
+  ]);
+  const FEATURE_FLAGS = Object.freeze({
+    proSection: true,
+    // Activation UI is present, but no issuer public key is configured,
+    // so no key can be verified or grant Pro in this build.
+    licenseActivation: true,
+    checkout: false,
+    sponsorLink: false,
+    cryptoCheckout: false,
+  });
+  const PRO_CONFIG = Object.freeze({
+    priceLabel: null, // No price has been set; never display an invented one.
+    checkoutUrl: null,
+    sponsorUrl: null,
+    crypto: Object.freeze({ provider: null, walletAddress: null, network: null }),
+    licenseIssuer: Object.freeze({ algorithm: "Ed25519", publicKeyJwk: null }),
+  });
+  const FREE_ENTITLEMENT = Object.freeze({
+    tier: "free", status: "active", features: Object.freeze([]),
+    activatedAt: null, expiresAt: null, keyFingerprint: null, issuerVerified: false,
+  });
+
+  // Stored entitlement is untrusted local data: validate every field and
+  // fall back to Free on anything malformed. Pro requires an issuer-
+  // verified record; a hand-edited local record without that flag, with
+  // unknown feature ids, or past its expiry grants nothing.
+  function normalizeEntitlement(raw, now = new Date()) {
+    if (!isObject(raw) || raw.tier !== "pro" || raw.status !== "active") return { ...FREE_ENTITLEMENT };
+    if (raw.issuerVerified !== true) return { ...FREE_ENTITLEMENT };
+    const proIds = new Set(FEATURE_CATALOG.filter((f) => f.tier === "pro").map((f) => f.id));
+    const features = Array.isArray(raw.features)
+      ? [...new Set(raw.features.filter((id) => proIds.has(id)))]
+      : [];
+    const activatedAt = isValidDateString(cleanText(raw.activatedAt, 10)) ? cleanText(raw.activatedAt, 10) : null;
+    const expiresAt = raw.expiresAt == null ? null
+      : isValidDateString(cleanText(raw.expiresAt, 10)) ? cleanText(raw.expiresAt, 10) : undefined;
+    if (expiresAt === undefined) return { ...FREE_ENTITLEMENT };
+    const fingerprint = cleanText(raw.keyFingerprint, 64);
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(fingerprint)) return { ...FREE_ENTITLEMENT };
+    const today = localDateString(now instanceof Date && !Number.isNaN(now) ? now : new Date());
+    if (expiresAt && expiresAt < today) {
+      return { tier: "pro", status: "expired", features: [], activatedAt, expiresAt, keyFingerprint: fingerprint, issuerVerified: true };
+    }
+    return { tier: "pro", status: "active", features, activatedAt, expiresAt, keyFingerprint: fingerprint, issuerVerified: true };
+  }
+
+  function hasFeature(featureId, entitlement = FREE_ENTITLEMENT, flags = FEATURE_FLAGS) {
+    const feature = FEATURE_CATALOG.find((item) => item.id === featureId);
+    if (!feature || !feature.released) return false;
+    if (feature.tier === "free") return true;
+    if (!flags || flags.proSection !== true) return false;
+    const normalized = normalizeEntitlement(entitlement);
+    return normalized.tier === "pro" && normalized.status === "active" &&
+      normalized.features.includes(featureId);
+  }
+
+  // License keys are issued as TF-PRO-XXXX-XXXX-XXXX-XXXX using an
+  // unambiguous alphabet (no 0/O, 1/I/L). Format validation only proves
+  // the key is well-formed; it never grants Pro. Granting requires
+  // verifying the issuer signature (PRO_CONFIG.licenseIssuer), which is
+  // not configured in this build, so activation stays honestly closed
+  // instead of pretending a typed string is a purchase.
+  const LICENSE_KEY_PATTERN = /^TF-PRO(?:-[A-HJ-KM-NP-Z2-9]{4}){4}$/;
+  function parseLicenseKey(raw) {
+    const normalized = String(raw ?? "").trim().toUpperCase().replace(/[\s_]+/g, "-");
+    if (!normalized) return { valid: false, error: "Enter a license key first." };
+    if (normalized.length > 64) return { valid: false, error: "That key is too long to be a TradeForge license key." };
+    if (!LICENSE_KEY_PATTERN.test(normalized)) {
+      return { valid: false, error: "That does not match the TradeForge license key format (TF-PRO-XXXX-XXXX-XXXX-XXXX). Check for typing errors and try again." };
+    }
+    return { valid: true, key: normalized };
+  }
+  function licenseActivationState(config = PRO_CONFIG, flags = FEATURE_FLAGS) {
+    if (!flags || flags.licenseActivation !== true) return "disabled";
+    if (!config?.licenseIssuer?.publicKeyJwk) return "issuer-not-configured";
+    return "open";
   }
 
   return Object.freeze({
@@ -622,6 +806,9 @@
     tradeFingerprint,
     tradePnl,
     tradeRiskAmount,
+    tradePlannedRisk,
+    tradeCosts,
+    COST_FIELDS,
     tradeRiskPct,
     tradeR,
     parseCsv,
@@ -639,5 +826,13 @@
     isValidDateString,
     localDateString,
     round,
+    FEATURE_CATALOG,
+    FEATURE_FLAGS,
+    PRO_CONFIG,
+    FREE_ENTITLEMENT,
+    normalizeEntitlement,
+    hasFeature,
+    parseLicenseKey,
+    licenseActivationState,
   });
 });

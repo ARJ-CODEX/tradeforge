@@ -9,15 +9,21 @@
 
 TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It records trades, calculates performance, reviews discipline, and estimates position size within a defined risk limit.
 
+- GitHub: [github.com/ARJ-CODEX](https://github.com/ARJ-CODEX)
+- Repository: [github.com/ARJ-CODEX/tradeforge](https://github.com/ARJ-CODEX/tradeforge)
+
+On first run, the Dashboard shows three starting steps as buttons: set balance and risk limit, calculate position size, then log a trade. Only Symbol, Entry, Exit, and Size are required to record a trade.
+
 ## Features
 
 - Dashboard with win rate, total R, profit factor, net profit and loss, and an equity curve
-- Analytics by market, setup, day of week, symbol, emotion, and mistake, with expectancy, average win/loss, average R, streaks, and maximum drawdown
+- Analytics by market, setup, day of week, symbol, emotion, and mistake, with expectancy in USD and in R (with R sample size), break-even win rate, average win/loss, streaks, and maximum drawdown
 - Trade journal with filtering, editing, duplication, deletion with undo, and paged rendering for large journals
 - Risk Gate for crypto, forex, and stocks
 - Weekly Review using a Monday-to-today window
 - JSON backup and CSV import and export, including semicolon-delimited CSV with comma decimal separators
 - Complete user guide in the app and in [GUIDE.md](GUIDE.md)
+- Pro & Support section: Free includes every current feature; planned Pro features, license-key activation state, and sponsor/crypto placeholders are shown honestly with no checkout, price, or wallet configured yet
 - Dark and light themes
 - Clear menu, Back and Close controls, keyboard navigation, and browser history support
 - Smooth animated interface with reduced-motion support
@@ -26,9 +32,20 @@ TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It
 
 ## Risk calculation
 
-Risk Gate validates direction, entry, stop, target, account balance, and risk percentage. Estimated costs can be deducted from the risk budget. Position sizes are rounded down to the supported market increment.
+Risk Gate validates direction, entry, stop, target, account balance, and risk percentage. Optional estimated fees, spread, slippage, and funding/other costs are entered item by item in USD and deducted from the risk budget before sizing. The result breaks the budget down into stop-distance risk, each cost item, and unused budget left by rounding down to the supported market increment, and shows net reward at target after estimated costs.
 
-For non-USD forex quote currencies, an explicit USD conversion rate is required. Unexpected fees, spread widening, slippage, funding, and price gaps can change the realized loss. TradeForge is a record-keeping and calculation tool, not financial advice.
+Journal trades record the same four cost items. Net profit and loss subtracts total recorded costs. Planned risk (stop-distance risk plus recorded costs) is compared with the risk limit, while R multiples keep the conventional stop-distance denominator, so a stop-out that also paid costs reads below -1R and cost drag stays visible. Expectancy is reported in USD and in R with its sample size; it describes the recorded sample only.
+
+For any non-USD quote currency, in every market, an explicit USD conversion rate is required and never assumed to be 1. Costs that are not entered are excluded, and unexpected spread widening, slippage, funding changes, and price gaps can change the realized loss. TradeForge is a record-keeping and calculation tool, not financial advice, and it makes no profit claims.
+
+## Pro and Support
+
+The free plan includes every feature that exists in TradeForge today; nothing current is locked or time-limited. TradeForge Pro is planned, not on sale yet: no price has been set, and this build contains no checkout, no sponsor link, and no crypto wallet address. The Pro & Support section in the app lists planned Pro features (monthly/yearly review reports, multiple account profiles, password-encrypted backups, broker CSV import presets, custom emotion/mistake tags) as planned, not available.
+
+Entitlements and feature flags live in `core.js` (`FEATURE_CATALOG`, `FEATURE_FLAGS`, `PRO_CONFIG`): a planned feature becomes usable only when its release flag is on and a validated, issuer-verified entitlement stored on the device grants it. License-key format validation (`TF-PRO-XXXX-XXXX-XXXX-XXXX`) runs locally and never stores or transmits the key; because no license issuer is configured yet, activation is honestly closed and a well-formed key grants nothing. Sponsor and crypto entries are disabled placeholders until A.R.J supplies real values — do not send crypto to any address claiming to be TradeForge or A.R.J.
+
+Pro would add record-keeping and reporting tools only. It does not provide trading signals, predictions, or financial advice, and it cannot improve or guarantee trading results.
+
 
 ## Data
 

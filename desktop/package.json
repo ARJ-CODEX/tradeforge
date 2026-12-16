@@ -57,5 +57,10 @@
     "portable": {
       "artifactName": "TradeForge-${version}-portable.exe"
     }
+  },
+  "homepage": "https://github.com/ARJ-CODEX/tradeforge",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ARJ-CODEX/tradeforge.git"
   }
 }

@@ -4,12 +4,23 @@ TradeForge is a local trading journal and pre-trade risk calculator by A.R.J.
 It records trades, calculates performance, and reviews discipline. It does not
 provide financial advice and does not place trades.
 
+GitHub: https://github.com/ARJ-CODEX
+Repository: https://github.com/ARJ-CODEX/tradeforge
+
 ## Getting started
 
-1. Open Settings and set your account balance (USD) and risk limit per trade.
-   The risk limit is capped at 10% by design.
-2. Use the Risk Gate before entry to estimate a position size.
-3. Log the completed trade in the Journal with emotion and mistake tags.
+On first run the Dashboard shows three starting steps as buttons. Statistics,
+the equity curve, and the tiltmeter appear after your first recorded trade;
+Analytics and Weekly Review likewise show a short empty state with a button
+to the Journal until there is data to show.
+
+1. Press "1 - Set balance & risk limit" (or open Settings) and set your
+   account balance (USD) and risk limit per trade. The risk limit is capped
+   at 10% by design.
+2. Use the Risk Gate before entry to estimate a position size. The result
+   updates automatically as you type; there is no calculate button.
+3. Log the completed trade in the Journal. Only Symbol, Entry, Exit, and
+   Size are required (marked *); emotion and mistake tags are optional.
 4. Review the Dashboard, Analytics, and Weekly Review regularly.
 5. Export a JSON backup from Settings and keep it somewhere safe.
 
@@ -24,19 +35,36 @@ provide financial advice and does not place trades.
 
 ## Journal: add, edit, duplicate, delete
 
-- Choose market (crypto, forex, stocks), symbol, and direction. Enter entry,
-  exit, and size; stop, target, contract size, fees, setup, emotion, mistakes,
-  date, and notes are optional but recommended.
+- Choose market (crypto, forex, stocks), symbol, and direction. Only Symbol,
+  Entry, Exit, and Size are required (marked *). Stop, setup, emotion,
+  mistakes, date, and notes are optional but recommended. Target, contract
+  size, itemized costs, and currency conversion are under the expandable
+  "Optional: costs, contract, target & currency conversion" section; when you
+  edit a trade that uses them, that section opens automatically so recorded
+  values are never hidden.
+- Costs are recorded item by item in USD: fees, spread cost, slippage cost,
+  and funding/other. Each is optional and defaults to zero; enter only the
+  costs you actually paid or can estimate. Costs you do not record are not
+  included anywhere, so unrecorded costs make results look better than they
+  were.
 - Profit and loss is recomputed from validated values:
-  (exit - entry) x size x contract x direction x conversion rate - fees.
-  Fees are entered in USD. Short trades invert the price move.
-- For forex pairs whose quote currency is not USD (for example USD/JPY),
-  enter the quote currency and the USD value of one quote unit
-  (about 1 divided by the USD/JPY rate). This field is required for non-USD
-  quotes; an empty field is never treated as a rate of 1.
-- The live calculation shows profit and loss, planned risk, R multiple, and a
-  warning when planned risk exceeds your limit. R is profit and loss divided
-  by planned risk at the stop.
+  (exit - entry) x size x contract x direction x conversion rate - total
+  costs. Short trades invert the price move. Stored profit and loss is
+  rounded to cents, half away from zero, so gains and losses round
+  symmetrically.
+- For any trade whose quote currency is not USD (for example USD/JPY, or a
+  stock priced in EUR), enter the quote currency and the USD value of one
+  quote unit (about 1 divided by the USD/JPY rate). This field is required
+  for non-USD quotes in every market; an empty field is never treated as a
+  rate of 1. Use the rate that applied to the trade; TradeForge does not
+  fetch live exchange rates.
+- The live calculation shows net profit and loss, the itemized costs,
+  planned risk, R multiple, and a warning when planned risk exceeds your
+  limit. Planned risk is stop-distance risk plus recorded costs, and that
+  total is compared with your risk limit. R is net profit and loss divided
+  by stop-distance risk only (1R), so a stop-out that also paid costs reads
+  below -1R; that gap is the visible cost drag. Trades without a stop have
+  no R.
 - Each trade stores a balance and risk-limit snapshot, so historical risk
   percentages do not change when you later edit Settings.
 - Edit, Duplicate, and Delete are available on every trade. Delete offers
@@ -48,16 +76,28 @@ provide financial advice and does not place trades.
 
 ## Risk Gate
 
-- Enter risk percentage, market, direction, entry, and stop. Target, contract
-  size, estimated costs, and forex conversion are optional inputs described
-  below.
+- Enter risk percentage, market, direction, entry, and stop (required fields
+  are marked *). The result updates automatically as you type. The balance
+  and risk limit in use are shown at the top of the form; change them in
+  Settings. Target and the itemized estimated costs stay visible; contract
+  size and currency conversion are under the expandable "Optional: contract
+  size & currency conversion" section.
 - Position size = (balance x risk % - estimated costs) divided by
   (stop distance x contract size x conversion rate), rounded down to a
   tradable step: whole shares for stocks, 0.01 lots for forex, and
-  0.00000001 units for crypto. Rounding down keeps planned risk within budget.
-- Estimated costs (fees, spread, expected slippage) reduce the risk budget.
-  Unexpected spread widening, slippage, funding, and price gaps can still make
-  the realized loss larger than planned.
+  0.00000001 units for crypto. Rounding down keeps planned risk within
+  budget, and the result shows the unused budget left over by rounding.
+- Estimated costs are entered item by item in USD: fees, spread, expected
+  slippage, and funding/other. They reduce the risk budget before sizing.
+  The result breaks the budget down into stop-distance risk, each cost item,
+  and unused budget, and shows net reward at target after estimated costs.
+  If estimated costs consume the full gross reward, that is flagged.
+  Anything you do not enter is excluded: unexpected spread widening,
+  slippage beyond your estimate, funding changes, and price gaps can still
+  make the realized loss larger than planned.
+- For a non-USD quote currency in any market, the USD-per-quote-unit rate is
+  required and is shown in the result. The estimate is only as accurate as
+  the rate, contract size, and cost estimates you enter.
 - Contract size defaults are 1 for crypto and stocks and 100,000 for forex.
   Verify contract size and lot step against your broker specification; they
   vary by broker and instrument.
@@ -68,6 +108,13 @@ provide financial advice and does not place trades.
 
 - Current, best win, and worst loss streaks; maximum drawdown from the equity
   peak; expectancy per trade; average win and loss; average R.
+- Expectancy is net profit and loss per trade after recorded costs
+  (win rate x average win - loss rate x average loss). Expectancy in R is
+  the average net R multiple over trades that have a stop; the sample size
+  is shown because trades without a stop cannot contribute an R. The
+  break-even win rate at the current average win/loss is also shown. These
+  figures describe the recorded sample only; they do not predict future
+  results and are not financial advice.
 - Performance tables by day of week, market, top symbols, and setup. Setup
   names are matched case-insensitively.
 
@@ -88,8 +135,12 @@ provide financial advice and does not place trades.
   interpreted as a formula is neutralized, while negative numbers stay numeric.
 - CSV import appends after confirmation, skips invalid and duplicate rows,
   and reports how many were skipped. Required columns: date, market, symbol,
-  direction, entry, exit, size. Optional columns match the export headers.
-  Semicolon-delimited files with comma decimal separators are also accepted.
+  direction, entry, exit, size. Optional columns match the export headers,
+  including the itemized spreadCost, slippageCost, and fundingCost columns
+  (spread, slippage, and funding are also accepted). Older exports without
+  those columns import with zero for the missing costs. Semicolon-delimited
+  files with comma decimal separators are also accepted, including in the
+  cost and conversion-rate columns.
 - Import files are limited to 5 MB and 20,000 trades.
 
 ## Settings, navigation, and accessibility
@@ -99,12 +150,49 @@ provide financial advice and does not place trades.
   unsaved settings, including the theme preview.
 - Use the tabs, the main menu (arrow keys work inside it), Back buttons, and
   browser or Android back. Escape closes the menu, dialogs, and this guide.
-  Number keys 1-5 switch sections when you are not typing in a field.
+  Number keys 1-6 switch sections when you are not typing in a field.
 - Closing or reloading with an unsaved trade draft, edit, or settings change
   asks for confirmation. Normal navigation does not ask, because drafts stay
   in place.
 - The interface supports keyboard focus, 44px touch targets, light and dark
   themes, and reduced-motion preferences.
+
+## Pro and Support
+
+Open "Pro & Support" from the tabs or the main menu.
+
+- **Free is complete.** Every feature that exists in TradeForge today —
+  journal, dashboard, analytics, Risk Gate, Weekly Review, import/export,
+  and offline use — is included in Free. Nothing you use now is locked,
+  time-limited, or removed if you never pay.
+- **Pro is planned, not on sale yet.** No price has been set and there is
+  no checkout in this build. Planned Pro features (monthly/yearly review
+  reports, multiple account profiles, password-encrypted backups, broker
+  CSV import presets, and custom emotion/mistake tags) are listed in the
+  app as "Planned" so the direction is clear; they are not built yet and
+  no release date is promised.
+- Pro would add record-keeping and reporting tools only. It does not
+  provide trading signals, predictions, or financial advice, and it
+  cannot improve or guarantee trading results. Paying for software does
+  not change market risk.
+- **License keys:** A.R.J has not issued TradeForge license keys yet, so
+  activation is not open. The activation form checks a key's format
+  (TF-PRO-XXXX-XXXX-XXXX-XXXX) on your device only; a well-formed key is
+  not proof of purchase, grants nothing until activation opens, and is
+  never stored or sent anywhere. When activation opens, a verified
+  entitlement will be stored only on the device where you activate; it is
+  not part of journal backups, so keep your key safe for reinstalls.
+- **Sponsor and crypto placeholders:** no sponsor link and no crypto
+  checkout are configured, and no wallet address is published in this
+  build. Do not send crypto to any address claiming to be TradeForge or
+  A.R.J — it is not from this app. If sponsorship or crypto payment opens,
+  the real link or address will appear in this section and on the project
+  page (https://github.com/ARJ-CODEX/tradeforge); verify it there before
+  paying anyone.
+- Support questions, bug reports, and feature requests go through the
+  project page. Support covers using TradeForge; it is not financial
+  advice.
+
 
 ## Data safety
 
@@ -129,13 +217,14 @@ provide financial advice and does not place trades.
 ## Troubleshooting
 
 - Risk size is too small: check balance, risk percentage, stop distance,
-  estimated costs, contract size, and the forex conversion rate.
-- Non-USD forex is rejected: enter the USD value of one quote-currency unit.
+  estimated costs, contract size, and the conversion rate.
+- A non-USD quote is rejected: enter the USD value of one quote-currency
+  unit. This applies to crypto and stocks as well as forex.
 - Import fails: check the file type, required CSV columns, dates
   (YYYY-MM-DD), symbols, file size, and that JSON backups came from TradeForge.
 - Totals look wrong: edit the trade and verify entry, exit, size, contract,
-  conversion rate, and fees. Imported profit-and-loss values are ignored and
-  recomputed.
+  conversion rate, and each cost item. Imported profit-and-loss values are
+  ignored and recomputed. Remember that unrecorded costs are excluded.
 - A save failed: export a backup, free browser storage, and retry. The change
   was rolled back, so re-enter it after fixing storage.
 - The guide or icons do not load offline: reconnect once so the current app
@@ -146,3 +235,4 @@ provide financial advice and does not place trades.
 Proprietary A.R.J License. All rights reserved. See `LICENSE`.
 
 A.R.J
+https://github.com/ARJ-CODEX

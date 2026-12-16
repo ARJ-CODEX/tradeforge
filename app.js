@@ -10,12 +10,14 @@ const Core = window.TradeForgeCore;
 const {
   MARKETS, EMOTIONS, MISTAKE_LIST, DEFAULT_SETTINGS, normalizeSettings,
   normalizeTrade, normalizeTrades, tradeFingerprint, tradePnl,
-  tradeRiskAmount, tradeRiskPct, tradeR, tradesToCsv, parseCsvTrades,
+  tradeRiskAmount, tradePlannedRisk, tradeCosts, tradeRiskPct, tradeR, tradesToCsv, parseCsvTrades,
   calculateRisk, chronological, tradesThisWeek, isTiltTrade, tiltScore,
-  computeStats, localDateString,
+  computeStats, localDateString, FEATURE_CATALOG, FEATURE_FLAGS, PRO_CONFIG,
+  FREE_ENTITLEMENT, normalizeEntitlement, hasFeature, parseLicenseKey,
+  licenseActivationState,
 } = Core;
 
-const VIEWS = ["dashboard", "analytics", "journal", "risk", "review"];
+const VIEWS = ["dashboard", "analytics", "journal", "risk", "review", "pro"];
 let trades = [];
 let settings = { ...DEFAULT_SETTINGS };
 let currentDir = "long";
@@ -32,6 +34,11 @@ let renderFrame = 0;
 let tiltFrame = 0;
 let journalLimit = 100;
 let settingsOriginalTheme = null;
+let entitlement = { ...FREE_ENTITLEMENT };
+let menuCloseTimer = 0;
+let settingsCloseTimer = 0;
+const prefersReducedMotion = () =>
+  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 const JOURNAL_PAGE = 100;
 const pendingRenders = new Set();
 
@@ -98,6 +105,7 @@ function preserveRawBackup(key, raw) {
   } catch { /* backup is best-effort when storage itself is failing */ }
 }
 function loadState() {
+  entitlement = normalizeEntitlement(loadJSON("tradeforge.entitlement", null));
   const hadSettings = Boolean(localStorage.getItem("tradeforge.settings"));
   settings = normalizeSettings(loadJSON("tradeforge.settings", {}));
   if (!hadSettings) settings.theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
@@ -169,7 +177,7 @@ function switchView(name, options = {}) {
   if (options.focusPanel) $(`view-${name}`).focus({ preventScroll: true });
 }
 function goBack() {
-  if (!settingsModal.hidden) return closeSettings();
+  if (!settingsModal.hidden && !settingsModal.classList.contains("closing")) return closeSettings();
   if (menuOpen) return closeMenu(true);
   if (editingId) return cancelEdit();
   if (history.length > 1 && location.hash && location.hash !== "#dashboard") history.back();
@@ -177,21 +185,35 @@ function goBack() {
 }
 function openMenu() {
   menuOpen = true;
+  clearTimeout(menuCloseTimer);
   const panel = $("main-menu");
+  panel.classList.remove("closing");
   panel.hidden = false;
   $("menu-btn").setAttribute("aria-expanded", "true");
   requestAnimationFrame(() => panel.classList.add("open"));
   panel.querySelector("button")?.focus();
 }
 function closeMenu(restoreFocus = false) {
-  if (!menuOpen && $("main-menu").hidden) return;
-  menuOpen = false;
   const panel = $("main-menu");
+  if (!menuOpen && panel.hidden) return;
+  menuOpen = false;
   panel.classList.remove("open");
-  panel.hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
   if (restoreFocus) $("menu-btn").focus();
+  // Animate out instead of vanishing; instant under reduced motion.
+  clearTimeout(menuCloseTimer);
+  if (prefersReducedMotion() || panel.hidden) {
+    panel.hidden = true;
+    panel.classList.remove("closing");
+    return;
+  }
+  panel.classList.add("closing");
+  menuCloseTimer = setTimeout(() => {
+    panel.hidden = true;
+    panel.classList.remove("closing");
+  }, 170);
 }
+const dirtyViews = new Set();
 function scheduleRender(...names) {
   names.flat().forEach((name) => pendingRenders.add(name));
   if (renderFrame) return;
@@ -200,11 +222,12 @@ function scheduleRender(...names) {
     const queue = [...pendingRenders];
     pendingRenders.clear();
     for (const name of queue) {
+      dirtyViews.delete(name);
       if (name === "dashboard") renderDashboard();
       else if (name === "analytics") renderAnalytics();
       else if (name === "journal") renderJournal();
       else if (name === "review") renderReview();
-      else if (name === "all") renderAll();
+      else if (name === "pro") renderPro();
     }
   });
 }
@@ -216,9 +239,9 @@ function debounce(fn, delay = 120) {
 /* Journal form */
 function updateMarketDefaults() {
   const market = $("t-market").value;
-  $("t-size-label").firstChild.nodeValue = `${MARKETS[market].sizeUnit} `;
+  $("t-size-label").firstChild.nodeValue = `Size (${MARKETS[market].sizeUnit.toLowerCase()}) * `;
   if (!$("t-contract").dataset.touched) $("t-contract").value = MARKETS[market].contract;
-  $("t-fx-row").hidden = market !== "forex";
+  // Quote-currency conversion applies to every market, not only forex.
 }
 function renderMistakeChips() {
   const fragment = document.createDocumentFragment();
@@ -270,11 +293,14 @@ function readForm() {
     exit: Number($("t-exit").value),
     size: Number($("t-size").value),
     contract: Number($("t-contract").value) || MARKETS[market].contract,
-    quoteCurrency: market === "forex" ? $("t-quote").value.trim().toUpperCase() || "USD" : "USD",
-    conversionRate: market !== "forex" || ($("t-quote").value.trim().toUpperCase() || "USD") === "USD"
+    quoteCurrency: $("t-quote").value.trim().toUpperCase() || "USD",
+    conversionRate: ($("t-quote").value.trim().toUpperCase() || "USD") === "USD"
       ? 1
       : $("t-conversion").value === "" ? "" : Number($("t-conversion").value),
     fees: Number($("t-fees").value) || 0,
+    spreadCost: Number($("t-spread").value) || 0,
+    slippageCost: Number($("t-slippage").value) || 0,
+    fundingCost: Number($("t-funding").value) || 0,
     emotion: $("t-emotion").value,
     setup: $("t-setup").value.trim(),
     date: $("t-date").value || todayStr(),
@@ -293,7 +319,7 @@ function updateLiveCalc() {
   const box = $("live-calc");
   const result = normalizeTrade(
     { ...form, id: editingId || "preview" },
-    { settings, snapshotBalance: true, requireConversionRate: form.market === "forex" }
+    { settings, snapshotBalance: true, requireConversionRate: true }
   );
   if (!result.trade || !form.symbol || !(form.entry > 0) || !(form.size > 0)) {
     const started = Boolean(form.symbol && (form.entry > 0 || form.exit > 0 || form.size > 0));
@@ -304,11 +330,14 @@ function updateLiveCalc() {
   }
   const trade = result.trade;
   const pnl = tradePnl(trade);
-  const risk = tradeRiskAmount(trade);
+  const stopRisk = tradeRiskAmount(trade);
+  const risk = tradePlannedRisk(trade);
+  const costs = tradeCosts(trade);
   const riskPct = tradeRiskPct(trade, settings);
-  const items = [pill(`P&L ${pnl >= 0 ? "+" : ""}${fmtMoney(pnl)}`)];
+  const items = [pill(`Net P&L ${pnl >= 0 ? "+" : ""}${fmtMoney(pnl)}`)];
+  if (costs > 0) items.push(pill(`Costs ${fmtMoney(costs)} (fees ${fmtMoney(trade.fees)} · spread ${fmtMoney(trade.spreadCost)} · slippage ${fmtMoney(trade.slippageCost)} · funding ${fmtMoney(trade.fundingCost)})`));
   if (risk > 0) {
-    items.push(pill(`Risk ${fmtMoney(risk)}${riskPct === null ? "" : ` (${fmtNum(riskPct, 2)}%)`}`));
+    items.push(pill(`Planned risk ${fmtMoney(risk)}${costs > 0 ? ` (stop ${fmtMoney(stopRisk)} + costs)` : ""}${riskPct === null ? "" : ` (${fmtNum(riskPct, 2)}%)`}`));
     const r = tradeR(trade);
     if (r !== null) items.push(pill(`R ${r >= 0 ? "+" : ""}${fmtNum(r, 2)}R`));
     if (riskPct !== null && riskPct > settings.riskLimit) {
@@ -319,7 +348,7 @@ function updateLiveCalc() {
 }
 function clearVolatileFields() {
   for (const id of ["t-entry", "t-stop", "t-target", "t-exit", "t-size", "t-notes", "t-setup"]) $(id).value = "";
-  $("t-fees").value = "0";
+  for (const id of ["t-fees", "t-spread", "t-slippage", "t-funding"]) $(id).value = "0";
   selectedMistakes = new Set();
   renderMistakeChips();
   updateLiveCalc();
@@ -333,7 +362,7 @@ function submitTrade(event) {
     id: existing?.id || uid(),
     balanceSnapshot: existing?.balanceSnapshot ?? settings.balance,
     riskLimitSnapshot: existing?.riskLimitSnapshot ?? settings.riskLimit,
-  }, { settings, requireConversionRate: form.market === "forex" });
+  }, { settings, requireConversionRate: true });
   if (!result.trade) return toast(result.error, "error");
   if (result.trade.date > todayStr() && !confirm("This trade is dated in the future. Save it anyway?")) return;
   const fingerprint = tradeFingerprint(result.trade);
@@ -373,12 +402,20 @@ function startEdit(trade) {
   $("t-quote").value = trade.quoteCurrency || "USD";
   $("t-conversion").value = trade.quoteCurrency && trade.quoteCurrency !== "USD" ? trade.conversionRate : "";
   $("t-fees").value = trade.fees || 0;
+  $("t-spread").value = trade.spreadCost || 0;
+  $("t-slippage").value = trade.slippageCost || 0;
+  $("t-funding").value = trade.fundingCost || 0;
   $("t-emotion").value = trade.emotion;
   $("t-setup").value = trade.setup || "";
   $("t-date").value = trade.date;
   $("t-notes").value = trade.notes || "";
   selectedMistakes = new Set(trade.mistakes || []);
   renderMistakeChips();
+  // Never hide recorded values behind the collapsed optional section.
+  $("t-advanced").open = Boolean(trade.target || trade.fees || trade.spreadCost ||
+    trade.slippageCost || trade.fundingCost ||
+    (trade.quoteCurrency && trade.quoteCurrency !== "USD") ||
+    trade.contract !== MARKETS[trade.market].contract);
   editSnapshot = tradeFormSnapshot();
   $("trade-submit").textContent = "Save changes";
   $("trade-cancel-edit").hidden = false;
@@ -498,6 +535,8 @@ function renderJournal() {
       trade.stop ? `Stop ${fmtNum(trade.stop, 6)}` : null,
       `Exit ${fmtNum(trade.exit, 6)}`,
       `Size ${fmtNum(trade.size, 6)}`,
+      tradeCosts(trade) > 0 ? `Costs ${fmtMoney(tradeCosts(trade))}` : null,
+      trade.quoteCurrency && trade.quoteCurrency !== "USD" ? `Quote ${trade.quoteCurrency} @ ${fmtNum(trade.conversionRate, 6)} USD` : null,
       trade.setup ? `Setup: ${trade.setup}` : null,
       trade.mistakes?.length ? `Mistakes: ${trade.mistakes.join(", ")}` : null,
       trade.notes || null,
@@ -638,7 +677,14 @@ function drawTilt(animatedScore = null) {
   }
 }
 function renderDashboard() {
-  $("getting-started").hidden = trades.length > 0;
+  const hasTrades = trades.length > 0;
+  $("getting-started").hidden = hasTrades;
+  // First run: show only the three starting steps, not five blank stat
+  // cards, an empty chart, and a gauge with no data behind it.
+  $("dash-stats").hidden = !hasTrades;
+  $("equity-panel").hidden = !hasTrades;
+  $("tilt-panel").hidden = !hasTrades;
+  $("share-btn").hidden = !hasTrades;
   const stats = computeStats(trades);
   $("d-trades").textContent = stats.total;
   $("d-winrate").textContent = stats.winRate === null ? "—" : `${fmtNum(stats.winRate, 1)}%`;
@@ -654,7 +700,7 @@ function animateTilt() {
   cancelAnimationFrame(tiltFrame);
   tiltFrame = 0;
   const { score } = tiltScore(trades, settings);
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || score === 0) {
+  if (prefersReducedMotion() || score === 0) {
     drawTilt();
     return;
   }
@@ -721,6 +767,8 @@ function maxDrawdown() {
   return drawdown;
 }
 function renderAnalytics() {
+  $("analytics-empty").hidden = trades.length > 0;
+  $("analytics-content").hidden = trades.length === 0;
   const streaks = streakStats();
   $("a-streak-now").textContent = streaks.current === 0 ? "—" : streaks.current > 0 ? `${streaks.current}W` : `${Math.abs(streaks.current)}L`;
   $("a-streak-win").textContent = streaks.bestWin ? `${streaks.bestWin}W` : "—";
@@ -732,6 +780,9 @@ function renderAnalytics() {
   $("a-avgwin").textContent = overall.avgWin === null ? "—" : fmtMoney(overall.avgWin);
   $("a-avgloss").textContent = overall.avgLoss === null ? "—" : `-${fmtMoney(overall.avgLoss)}`;
   $("a-avgr").textContent = overall.avgR === null ? "—" : `${overall.avgR >= 0 ? "+" : ""}${fmtNum(overall.avgR, 2)}R`;
+  $("a-expectancy-note").textContent = overall.total
+    ? `Expectancy is net P&L per trade across ${overall.total} trade${overall.total === 1 ? "" : "s"} (win rate × average win − loss rate × average loss), after ${fmtMoney(overall.totalCosts)} of recorded fees, spread, slippage, and funding. Expectancy in R (${overall.expectancyR === null ? "—" : `${overall.expectancyR >= 0 ? "+" : ""}${fmtNum(overall.expectancyR, 2)}R`}) averages net R over the ${overall.rSampleSize} trade${overall.rSampleSize === 1 ? "" : "s"} with a stop. Past expectancy describes this sample; it does not predict future results.${overall.breakevenWinRate === null ? "" : ` At the current average win/loss, the break-even win rate is ${fmtNum(overall.breakevenWinRate, 1)}%.`}`
+    : "Expectancy appears after the first recorded trade. It is net P&L per trade after recorded costs, and describes the recorded sample only.";
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   buildTable($("tbl-dow"), ["Day", "Trades", "Win rate", "Net P&L"], days.map((label, index) => {
@@ -794,7 +845,7 @@ function refreshSetupList() {
 function updateRiskMarketDefaults() {
   const market = $("r-market").value;
   if (!$("r-contract").dataset.touched) $("r-contract").value = MARKETS[market].contract;
-  $("r-fx-row").hidden = market !== "forex";
+  // Quote-currency conversion applies to every market, not only forex.
 }
 function riskCard(value, label, gold = false) {
   const card = document.createElement("div");
@@ -805,6 +856,8 @@ function riskCard(value, label, gold = false) {
   return card;
 }
 function updateRiskGate() {
+  $("r-balance-line").textContent =
+    `Using account balance ${fmtMoney(settings.balance)} and risk limit ${settings.riskLimit}% from Settings (⚙️ top right). Change them there if they are not yours yet.`;
   const output = $("risk-output");
   const market = $("r-market").value;
   const hasEntry = $("r-entry").value !== "";
@@ -825,11 +878,16 @@ function updateRiskGate() {
     stop: Number($("r-stop").value),
     target: $("r-target").value === "" ? 0 : Number($("r-target").value),
     contract: Number($("r-contract").value) || MARKETS[market].contract,
-    quoteCurrency: market === "forex" ? $("r-quote").value.trim().toUpperCase() || "USD" : "USD",
-    conversionRate: market !== "forex" || ($("r-quote").value.trim().toUpperCase() || "USD") === "USD"
+    quoteCurrency: $("r-quote").value.trim().toUpperCase() || "USD",
+    conversionRate: ($("r-quote").value.trim().toUpperCase() || "USD") === "USD"
       ? 1
       : $("r-conversion").value === "" ? "" : Number($("r-conversion").value),
-    estimatedCosts: Number($("r-costs").value) || 0,
+    costBreakdown: {
+      fees: Number($("r-cost-fees").value) || 0,
+      spreadCost: Number($("r-cost-spread").value) || 0,
+      slippageCost: Number($("r-cost-slippage").value) || 0,
+      fundingCost: Number($("r-cost-funding").value) || 0,
+    },
   });
   if (result.error) {
     const warning = document.createElement("p");
@@ -850,12 +908,22 @@ function updateRiskGate() {
   note.className = over ? "risk-warning" : "risk-ok";
   note.textContent = over
     ? `🚨 ${fmtNum(Number($("r-risk").value), 2)}% exceeds your ${settings.riskLimit}% limit. Shrink the risk or update the limit consciously.`
-    : `✅ Within your ${settings.riskLimit}% limit. Estimate excludes unexpected spread, slippage, funding, and gaps.`;
+    : `✅ Within your ${settings.riskLimit}% limit. Only the costs you entered are included; unexpected spread widening, slippage, funding changes, and price gaps can increase the realized loss.`;
   const detail = document.createElement("p");
   detail.className = "risk-detail";
-  detail.textContent = result.roundedDown
-    ? `Size was rounded down to a tradable step (${result.sizeStep}) so planned risk stays within budget.`
-    : "Size uses the selected market's tradable step.";
+  const b = result.costBreakdown;
+  detail.textContent =
+    `Risk budget ${fmtMoney(result.riskBudget)} = stop-distance risk ${fmtMoney(result.stopRisk)} + estimated costs ${fmtMoney(result.estimatedCosts)} ` +
+    `(fees ${fmtMoney(b.fees)} · spread ${fmtMoney(b.spreadCost)} · slippage ${fmtMoney(b.slippageCost)} · funding/other ${fmtMoney(b.fundingCost)})` +
+    `${result.unusedBudget > 0.005 ? ` + ${fmtMoney(result.unusedBudget)} unused` : ""}. ` +
+    (result.roundedDown
+      ? `Size was rounded down to a tradable step (${result.sizeStep}) so planned risk stays within budget. `
+      : "Size uses the selected market's tradable step. ") +
+    (result.reward === null
+      ? "Add a target to see net reward and reward-to-risk after estimated costs."
+      : `Net reward at target ${fmtMoney(result.reward)} (gross ${fmtMoney(result.grossReward)} minus estimated costs).` +
+        (result.costsExceedReward ? " Estimated costs consume the full gross reward at this target." : "")) +
+    (result.quoteCurrency !== "USD" ? ` Quote currency ${result.quoteCurrency} converted at ${fmtNum(result.conversionRate, 6)} USD per unit.` : "");
   output.replaceChildren(cards, note, detail);
 }
 
@@ -871,6 +939,11 @@ function insightItem(leftText, rightText, rightClass = "") {
 }
 function renderReview() {
   const weekTrades = tradesThisWeek(trades);
+  $("review-empty").hidden = weekTrades.length > 0;
+  $("review-content").hidden = weekTrades.length === 0;
+  $("review-empty-text").textContent = trades.length
+    ? "No trades recorded this week (Monday to today) yet. Log one and your weekly discipline review will appear here."
+    : "Your weekly discipline review — tilt events, emotion performance, and frequent mistakes — appears here after you record a trade this week.";
   const stats = computeStats(weekTrades);
   $("w-trades").textContent = stats.total;
   $("w-winrate").textContent = stats.winRate === null ? "—" : `${fmtNum(stats.winRate, 1)}%`;
@@ -930,7 +1003,7 @@ function focusableInModal() {
 function updateStorageInfo() {
   let bytes = 0;
   try {
-    for (const key of ["tradeforge.trades", "tradeforge.settings"]) {
+    for (const key of ["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"]) {
       bytes += (localStorage.getItem(key) || "").length * 2;
     }
   } catch { /* storage may be blocked */ }
@@ -939,6 +1012,8 @@ function updateStorageInfo() {
     `${trades.length} trade${trades.length === 1 ? "" : "s"} stored locally (about ${kb}). Export a JSON backup regularly; clearing site or app data removes local records.`;
 }
 function openSettings() {
+  clearTimeout(settingsCloseTimer);
+  settingsModal.classList.remove("closing");
   lastFocusedElement = document.activeElement;
   settingsOriginalTheme = settings.theme;
   updateStorageInfo();
@@ -954,6 +1029,7 @@ function openSettings() {
   });
 }
 function closeSettings(force = false) {
+  if (settingsModal.classList.contains("closing")) return;
   const current = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
   if (!force && !settingsModal.hidden && current !== settingsSnapshot && !confirm("You have unsaved settings changes. Go back and discard them?")) return;
   if (!force && settingsOriginalTheme && settings.theme !== settingsOriginalTheme) {
@@ -962,9 +1038,20 @@ function closeSettings(force = false) {
   }
   settingsOriginalTheme = null;
   settingsModal.classList.remove("open");
-  settingsModal.hidden = true;
   document.body.classList.remove("modal-open");
   if (lastFocusedElement?.focus) lastFocusedElement.focus();
+  // Fade/slide out instead of vanishing; instant under reduced motion.
+  clearTimeout(settingsCloseTimer);
+  if (prefersReducedMotion()) {
+    settingsModal.hidden = true;
+    settingsModal.classList.remove("closing");
+    return;
+  }
+  settingsModal.classList.add("closing");
+  settingsCloseTimer = setTimeout(() => {
+    settingsModal.hidden = true;
+    settingsModal.classList.remove("closing");
+  }, 210);
 }
 function saveSettings() {
   const balance = Number($("s-balance").value);
@@ -999,7 +1086,7 @@ function download(filename, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 function exportJSON() {
-  const payload = { app: "TradeForge", version: 2, exportedAt: new Date().toISOString(), settings, trades };
+  const payload = { app: "TradeForge", version: 3, exportedAt: new Date().toISOString(), settings, trades };
   download(`tradeforge-backup-${todayStr()}.json`, JSON.stringify(payload, null, 2), "application/json");
   toast("Backup exported — keep this file somewhere safe 📁");
 }
@@ -1009,6 +1096,10 @@ function exportCSV() {
 }
 async function importFile(file) {
   if (file.size > 5 * 1024 * 1024) return toast("Import file is larger than 5 MB.", "error");
+  const importButton = $("import-json");
+  importButton.classList.add("is-busy");
+  importButton.disabled = true;
+  importButton.setAttribute("aria-busy", "true");
   try {
     const text = await file.text();
     const trimmed = text.trim();
@@ -1064,6 +1155,10 @@ async function importFile(file) {
     toast(`${result.trades.length} trades imported ✓${skipped ? ` ${skipped} skipped.` : ""}`);
   } catch (error) {
     toast(`Import failed: ${error.message || "invalid file"}`, "error");
+  } finally {
+    importButton.classList.remove("is-busy");
+    importButton.disabled = false;
+    importButton.removeAttribute("aria-busy");
   }
 }
 
@@ -1109,7 +1204,7 @@ function shareWeekly() {
     x.fillText(item.label, left, 340);
   });
   x.fillStyle = "#9A9AA8"; x.font = font(600, 16);
-  x.fillText("arj-codex.github.io/tradeforge", 56, height - 70);
+  x.fillText("github.com/ARJ-CODEX/tradeforge", 56, height - 70);
   x.fillStyle = "#D4AF37"; x.font = font(700, 16);
   x.fillText("FORGE · TradeForge", 56, height - 44);
   canvas.toBlob((blob) => {
@@ -1122,6 +1217,83 @@ function shareWeekly() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     toast("Weekly share card downloaded 📸");
   }, "image/png");
+}
+
+
+/* Pro & Support: entitlement state, feature catalog, license activation.
+   Free includes every released feature; planned Pro features stay locked
+   until they are released AND an issuer-verified entitlement grants them.
+   No checkout, sponsor link, crypto wallet, or license issuer is
+   configured in this build, so activation honestly reports that state
+   instead of pretending a typed key is a purchase. The raw key is never
+   stored or sent anywhere. */
+function renderPro() {
+  const isPro = entitlement.tier === "pro" && entitlement.status === "active";
+  $("pro-plan-badge").textContent = isPro ? "Pro" : "Free";
+  $("pro-plan-badge").classList.toggle("is-pro", isPro);
+  $("pro-plan-summary").textContent = isPro
+    ? "TradeForge Pro is active on this device."
+    : entitlement.status === "expired"
+      ? "Your Pro entitlement on this device has expired. Every free feature keeps working; your journal data is unchanged."
+      : "You are on the free plan. Every feature that exists in TradeForge today is included in Free — nothing you use now is locked or time-limited.";
+  $("pro-entitlement-detail").textContent = isPro
+    ? `Activated ${entitlement.activatedAt || "on this device"}${entitlement.expiresAt ? ` · expires ${entitlement.expiresAt}` : ""}. Activation is stored only on this device and is not part of journal backups.`
+    : "No license activation is stored on this device.";
+  $("license-remove").hidden = entitlement.tier !== "pro";
+
+  const renderList = (elementId, tier) => {
+    const fragment = document.createDocumentFragment();
+    for (const feature of FEATURE_CATALOG.filter((item) => item.tier === tier)) {
+      const item = document.createElement("li");
+      item.className = "pro-feature-item";
+      const name = document.createElement("span");
+      name.textContent = feature.name;
+      const badge = document.createElement("span");
+      const available = hasFeature(feature.id, entitlement);
+      badge.className = `pro-feature-badge${available ? " included" : " planned"}`;
+      badge.textContent = tier === "free" ? "Included" : available ? "Active" : "Planned";
+      item.append(name, badge);
+      fragment.appendChild(item);
+    }
+    $(elementId).replaceChildren(fragment);
+  };
+  renderList("pro-free-list", "free");
+  renderList("pro-planned-list", "pro");
+}
+function setLicenseStatus(message, kind = "") {
+  const status = $("license-status");
+  status.dataset.kind = "";
+  status.textContent = message;
+  // Restart the entrance animation so repeated results still animate.
+  void status.offsetWidth;
+  status.dataset.kind = kind;
+}
+function submitLicense(event) {
+  event.preventDefault();
+  const parsed = parseLicenseKey($("license-key").value);
+  if (!parsed.valid) {
+    setLicenseStatus(parsed.error, "error");
+    $("license-key").focus();
+    return;
+  }
+  // Format is valid. Granting Pro additionally requires verifying the
+  // issuer signature; until A.R.J configures an issuer, activation is
+  // closed and nothing is stored.
+  if (licenseActivationState(PRO_CONFIG, FEATURE_FLAGS) !== "open") {
+    setLicenseStatus(
+      "That key is well-formed, but license activation is not open yet: A.R.J has not issued TradeForge license keys, so this key cannot activate Pro and nothing was stored. Keep the key safe and check the project page for activation opening.",
+      "info"
+    );
+    return;
+  }
+  setLicenseStatus("Activation could not be completed on this device. Nothing was stored.", "error");
+}
+function removeEntitlement() {
+  if (!confirm("Remove the Pro activation stored on this device? Your journal data is not affected.")) return;
+  entitlement = { ...FREE_ENTITLEMENT };
+  try { localStorage.removeItem("tradeforge.entitlement"); } catch { /* storage may be blocked */ }
+  setLicenseStatus("Activation removed from this device. You are on the free plan.", "info");
+  renderPro();
 }
 
 /* Events */
@@ -1192,7 +1364,7 @@ document.querySelectorAll("#t-direction .seg-btn").forEach((button) => {
 document.querySelectorAll("#r-direction .seg-btn").forEach((button) => {
   button.addEventListener("click", () => setRiskDirection(button.dataset.rdir));
 });
-["t-symbol", "t-entry", "t-stop", "t-target", "t-exit", "t-size", "t-contract", "t-quote", "t-conversion", "t-fees"]
+["t-symbol", "t-entry", "t-stop", "t-target", "t-exit", "t-size", "t-contract", "t-quote", "t-conversion", "t-fees", "t-spread", "t-slippage", "t-funding"]
   .forEach((id) => $(id).addEventListener("input", updateLiveCalc));
 $("trade-form").addEventListener("submit", submitTrade);
 $("risk-form").addEventListener("submit", (event) => { event.preventDefault(); updateRiskGate(); });
@@ -1201,7 +1373,7 @@ $("trade-cancel-edit").addEventListener("click", cancelEdit);
 ["f-market", "f-result"].forEach((id) => $(id).addEventListener("change", () => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }));
 $("f-symbol").addEventListener("input", debounce(() => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }, 90));
 
-["r-risk", "r-entry", "r-stop", "r-target", "r-contract", "r-quote", "r-conversion", "r-costs"]
+["r-risk", "r-entry", "r-stop", "r-target", "r-contract", "r-quote", "r-conversion", "r-cost-fees", "r-cost-spread", "r-cost-slippage", "r-cost-funding"]
   .forEach((id) => $(id).addEventListener("input", updateRiskGate));
 $("r-contract").addEventListener("input", (event) => { event.target.dataset.touched = "1"; });
 $("r-market").addEventListener("change", () => {
@@ -1211,6 +1383,11 @@ $("r-market").addEventListener("change", () => {
 });
 
 $("share-btn").addEventListener("click", shareWeekly);
+$("gs-settings").addEventListener("click", openSettings);
+$("gs-risk").addEventListener("click", () => switchView("risk", { focusPanel: true }));
+$("gs-journal").addEventListener("click", () => switchView("journal", { focusPanel: true }));
+document.querySelectorAll("[data-goto]").forEach((button) =>
+  button.addEventListener("click", () => switchView(button.dataset.goto, { focusPanel: true })));
 $("settings-btn").addEventListener("click", openSettings);
 $("settings-close").addEventListener("click", () => closeSettings());
 $("settings-back").addEventListener("click", () => closeSettings());
@@ -1231,6 +1408,9 @@ settingsModal.addEventListener("keydown", (event) => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
 
+$("license-form").addEventListener("submit", submitLicense);
+$("license-remove").addEventListener("click", removeEntitlement);
+$("license-key").addEventListener("input", () => setLicenseStatus(""));
 $("export-json").addEventListener("click", exportJSON);
 $("import-json").addEventListener("click", () => $("import-file").click());
 $("export-csv").addEventListener("click", exportCSV);
@@ -1246,10 +1426,10 @@ document.addEventListener("keydown", (event) => {
     if (menuOpen) { event.preventDefault(); closeMenu(true); return; }
     if (editingId) { event.preventDefault(); cancelEdit(); return; }
   }
-  if (!settingsModal.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+  if ((!settingsModal.hidden && !settingsModal.classList.contains("closing")) || event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target;
   if (target.matches?.("input, select, textarea, [contenteditable='true']")) return;
-  const index = ["1", "2", "3", "4", "5"].indexOf(event.key);
+  const index = ["1", "2", "3", "4", "5", "6"].indexOf(event.key);
   if (index >= 0) switchView(VIEWS[index]);
 });
 window.addEventListener("resize", debounce(() => {
@@ -1257,7 +1437,7 @@ window.addEventListener("resize", debounce(() => {
 }, 120));
 
 function hasUnsavedWork() {
-  if (!settingsModal.hidden) {
+  if (!settingsModal.hidden && !settingsModal.classList.contains("closing")) {
     const current = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
     if (current !== settingsSnapshot) return true;
   }
@@ -1272,17 +1452,22 @@ window.addEventListener("beforeunload", (event) => {
 });
 window.addEventListener("pagehide", () => {
   clearTimeout(toastTimer);
+  clearTimeout(menuCloseTimer);
+  clearTimeout(settingsCloseTimer);
   cancelAnimationFrame(renderFrame);
   cancelAnimationFrame(tiltFrame);
   renderFrame = 0;
   tiltFrame = 0;
 });
 function renderAll() {
-  renderDashboard();
-  renderAnalytics();
-  renderJournal();
-  renderReview();
+  // Mark every view dirty but render only the visible one now; hidden
+  // views render on entry (switchView schedules them). Rebuilding hidden
+  // analytics tables, journal DOM, and canvases on every change was the
+  // main source of jank with large journals.
+  for (const view of VIEWS) dirtyViews.add(view);
+  $("share-btn").hidden = trades.length === 0;
   refreshSetupList();
+  scheduleRender(currentView);
 }
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
@@ -1319,6 +1504,7 @@ function init() {
   setDirection("long");
   setRiskDirection("long");
   renderAll();
+  renderPro();
   updateLiveCalc();
   updateRiskGate();
   const initialView = location.hash.replace("#", "");
