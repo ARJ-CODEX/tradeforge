@@ -263,6 +263,9 @@
           <label>Risk % *
             <input type="number" id="r-risk" step="any" min="0.01" max="10" aria-describedby="r-risk-help" />
           </label>
+          <label>Max loss (USD, optional cap)
+            <input type="number" id="r-max-loss" step="any" min="0" placeholder="No cap" aria-describedby="r-risk-help" />
+          </label>
           <label>Market
             <select id="r-market">
               <option value="crypto">Crypto</option>
@@ -280,7 +283,7 @@
             </span>
           </label>
         </div>
-        <p class="field-help" id="r-risk-help">Risk is capped at 10% per trade by design.</p>
+        <p class="field-help" id="r-risk-help">Risk is capped at 10% per trade by design. The optional maximum-loss cap is a hard dollar ceiling: when it is smaller than the percentage budget, it sets the position size instead.</p>
         <div class="form-row">
           <label>Entry price * <input type="number" id="r-entry" step="any" min="0" /></label>
           <label>Stop price * <input type="number" id="r-stop" step="any" min="0" /></label>
@@ -448,6 +451,7 @@
         <button type="button" class="btn btn-ghost btn-tiny" id="export-json">⬇ Backup JSON</button>
         <button type="button" class="btn btn-ghost btn-tiny" id="import-json">⬆ Import JSON / CSV</button>
         <button type="button" class="btn btn-ghost btn-tiny" id="export-csv">⬇ Export CSV</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="download-preserved-backup" hidden>⬇ Download preserved unreadable-data copy</button>
         <input type="file" id="import-file" accept=".json,.csv" hidden />
       </div>
       <div class="modal-actions">

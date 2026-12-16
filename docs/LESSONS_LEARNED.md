@@ -46,5 +46,13 @@
 
 - Animate with transform and opacity only; `transition: all`, per-panel `backdrop-filter`, and `background-attachment: fixed` are scroll-jank sources on real phones even when they look fine on desktop.
 - Exit animations need a closing state with pointer-events off, a reopen guard that clears the timer, page-hide timer cleanup, and an instant path under reduced motion — otherwise they create stuck overlays and orphaned timers.
+- An empty required numeric field becomes 0 through `Number("")`. If 0 is a valid value in validation, the UI fabricates a result (here a total loss) and saves it. Validate required prices as greater than zero and show an explicit empty state until the field is entered.
+- A ratio label must read in the same order as its value: "1 : 2" under "Reward : Risk" says the opposite of the truth. Label it "Risk : Reward" and spell out the meaning in words.
+- Preserving corrupt data under a storage key is only half a recovery path; without a download button in the UI the copy is stranded where users cannot reach it.
+- Local-first apps open in two tabs need a `storage` event sync, or the stale tab's next save silently clobbers the newer tab's trades. Sync saved state, keep unsaved drafts, and guard against echo loops.
+- Rendering Markdown by dumping it into `textContent` shows raw `#`/`-` syntax. Render headings/lists/paragraphs with DOM text nodes only (CSP- and XSS-safe), never raw HTML strings.
+- Fixed corner buttons overlap toasts, modals, and right-aligned actions. Layer them below modals, hide them while a modal is open, raise the toast above their corner, respect safe areas, and give focused controls scroll margin.
+- 200% font size is a layout test, not a zoom test: fixed header rows, `flex-shrink: 0` badges, and minmax grids overflow 320px. Wrap headers/tabs/feature rows, use `minmax(min(Npx, 100%), 1fr)`, and keep labels at readable sizes.
+- Packaging copy lists drift from runtime assets. Assert the staging list itself (Android `cp` line, desktop filter, service-worker precache) against one asset list in tests.
 - Rendering hidden views on every change (tables, lists, canvases) is the main jank source with large local datasets; mark views dirty and render on entry.
 - Loading states must clear in a `finally` path and be announced (`aria-busy`); under reduced motion the spinner stops but the state text remains.

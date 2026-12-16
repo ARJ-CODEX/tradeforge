@@ -79,6 +79,7 @@ function toast(message, kind = "success", action = null) {
   text.textContent = message;
   toastEl.appendChild(text);
   toastEl.dataset.kind = kind;
+  toastEl.classList.toggle("has-action", Boolean(action));
   if (action) {
     const button = document.createElement("button");
     button.type = "button";
@@ -129,9 +130,11 @@ function loadState() {
   if (normalized.rejected.length) preserveRawBackup("tradeforge.trades.pre-repair-backup", rawTrades);
   if (!corrupt && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
   if (corrupt) {
-    setTimeout(() => toast("Stored journal data was unreadable. A backup copy was preserved; import a backup to restore.", "error"), 400);
+    setTimeout(() => toast("Stored journal data was unreadable. A preserved copy can be downloaded from Settings; import a backup to restore.", "error",
+      { label: "Download preserved copy", run: downloadPreservedBackup }), 400);
   } else if (normalized.rejected.length) {
-    setTimeout(() => toast(`${normalized.rejected.length} invalid stored trade(s) were skipped. The original data was preserved as a backup.`, "error"), 400);
+    setTimeout(() => toast(`${normalized.rejected.length} invalid stored trade(s) were skipped. The original data was preserved and can be downloaded from Settings.`, "error",
+      { label: "Download preserved copy", run: downloadPreservedBackup }), 400);
   }
 }
 function commitState(previousTrades, previousSettings) {
@@ -321,11 +324,16 @@ function updateLiveCalc() {
     { ...form, id: editingId || "preview" },
     { settings, snapshotBalance: true, requireConversionRate: true }
   );
-  if (!result.trade || !form.symbol || !(form.entry > 0) || !(form.size > 0)) {
+  const exitEntered = $("t-exit").value.trim() !== "";
+  if (!exitEntered || !result.trade || !form.symbol || !(form.entry > 0) || !(form.size > 0)) {
     const started = Boolean(form.symbol && (form.entry > 0 || form.exit > 0 || form.size > 0));
-    box.replaceChildren(started && result.error
-      ? pill(result.error, true)
-      : pill("Fill symbol, entry, exit & size — math appears here ⚡"));
+    if (started && !exitEntered && form.entry > 0 && form.size > 0) {
+      box.replaceChildren(pill("Enter Exit to see net P&L — no result is shown without it."));
+    } else {
+      box.replaceChildren(started && result.error
+        ? pill(result.error, true)
+        : pill("Fill symbol, entry, exit & size — math appears here ⚡"));
+    }
     return;
   }
   const trade = result.trade;
@@ -872,6 +880,7 @@ function updateRiskGate() {
   const result = calculateRisk({
     balance: settings.balance,
     riskPct: Number($("r-risk").value),
+    maxLoss: $("r-max-loss").value.trim() === "" ? null : Number($("r-max-loss").value),
     market,
     direction: riskDir,
     entry: Number($("r-entry").value),
@@ -901,7 +910,7 @@ function updateRiskGate() {
   cards.append(
     riskCard(fmtNum(result.size, market === "crypto" ? 8 : 2), result.sizeUnit, true),
     riskCard(fmtMoney(result.plannedRisk), `Planned risk (${fmtNum(result.plannedRiskPct, 2)}%)`),
-    riskCard(result.rewardRisk === null ? "—" : `1 : ${fmtNum(result.rewardRisk, 2)}`, "Reward : Risk")
+    riskCard(result.rewardRisk === null ? "—" : `1 : ${fmtNum(result.rewardRisk, 2)}`, "Risk : Reward")
   );
   const note = document.createElement("p");
   const over = Number($("r-risk").value) > settings.riskLimit;
@@ -913,6 +922,11 @@ function updateRiskGate() {
   detail.className = "risk-detail";
   const b = result.costBreakdown;
   detail.textContent =
+    (result.budgetCappedByMaxLoss
+      ? `Your ${fmtMoney(result.maxLoss)} maximum-loss cap is tighter than the ${fmtMoney(result.pctBudget)} percentage budget, so the cap sets the size. `
+      : result.maxLoss !== null
+        ? `Your ${fmtMoney(result.maxLoss)} maximum-loss cap does not bind here; the percentage budget is smaller. `
+        : "") +
     `Risk budget ${fmtMoney(result.riskBudget)} = stop-distance risk ${fmtMoney(result.stopRisk)} + estimated costs ${fmtMoney(result.estimatedCosts)} ` +
     `(fees ${fmtMoney(b.fees)} · spread ${fmtMoney(b.spreadCost)} · slippage ${fmtMoney(b.slippageCost)} · funding/other ${fmtMoney(b.fundingCost)})` +
     `${result.unusedBudget > 0.005 ? ` + ${fmtMoney(result.unusedBudget)} unused` : ""}. ` +
@@ -921,7 +935,7 @@ function updateRiskGate() {
       : "Size uses the selected market's tradable step. ") +
     (result.reward === null
       ? "Add a target to see net reward and reward-to-risk after estimated costs."
-      : `Net reward at target ${fmtMoney(result.reward)} (gross ${fmtMoney(result.grossReward)} minus estimated costs).` +
+      : `Net reward at target ${fmtMoney(result.reward)} (gross ${fmtMoney(result.grossReward)} minus estimated costs). Risk : reward is 1 : ${fmtNum(result.rewardRisk, 2)} — net reward is ${fmtNum(result.rewardRisk, 2)} times the planned risk.` +
         (result.costsExceedReward ? " Estimated costs consume the full gross reward at this target." : "")) +
     (result.quoteCurrency !== "USD" ? ` Quote currency ${result.quoteCurrency} converted at ${fmtNum(result.conversionRate, 6)} USD per unit.` : "");
   output.replaceChildren(cards, note, detail);
@@ -1017,6 +1031,7 @@ function openSettings() {
   lastFocusedElement = document.activeElement;
   settingsOriginalTheme = settings.theme;
   updateStorageInfo();
+  refreshPreservedBackupButton();
   $("s-balance").value = settings.balance;
   $("s-risklimit").value = settings.riskLimit;
   $("s-theme").value = settings.theme;
@@ -1085,6 +1100,59 @@ function download(filename, text, type) {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+/* Preserved unreadable-data copies: when stored data cannot be parsed or
+   contains invalid rows, the original bytes are kept under a separate key
+   (see loadState). They must be downloadable from the UI, not stranded in
+   local storage where only developer tools could reach them. */
+const PRESERVED_BACKUP_KEYS = ["tradeforge.trades.corrupt-backup", "tradeforge.trades.pre-repair-backup"];
+function preservedBackupRaw() {
+  for (const key of PRESERVED_BACKUP_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return { key, raw };
+    } catch { /* storage blocked */ }
+  }
+  return null;
+}
+function refreshPreservedBackupButton() {
+  const button = $("download-preserved-backup");
+  if (button) button.hidden = !preservedBackupRaw();
+}
+function downloadPreservedBackup() {
+  const found = preservedBackupRaw();
+  if (!found) return toast("No preserved unreadable-data copy is stored on this device.", "error");
+  let extension = "txt";
+  let type = "text/plain;charset=utf-8";
+  try { JSON.parse(found.raw); extension = "json"; type = "application/json"; } catch { /* keep raw text */ }
+  download(`tradeforge-preserved-unreadable-data-${todayStr()}.${extension}`, found.raw, type);
+  toast("Preserved copy downloaded. Keep it safe; it may be repairable by hand.");
+}
+
+/* Multi-tab safety: another tab of this app saving trades or settings must
+   not be silently clobbered by this tab's stale in-memory copy. Reload the
+   saved state (form drafts in this tab are left untouched) and re-render. */
+let storageSyncTimer = 0;
+window.addEventListener("storage", (event) => {
+  if (!["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"].includes(event.key)) return;
+  if (event.key === "tradeforge.trades" && event.newValue === JSON.stringify(trades)) return;
+  if (event.key === "tradeforge.settings" && event.newValue === JSON.stringify(settings)) return;
+  clearTimeout(storageSyncTimer);
+  storageSyncTimer = setTimeout(() => {
+    loadState();
+    if (editingId && !trades.some((trade) => trade.id === editingId)) {
+      editingId = null;
+      $("trade-submit").textContent = "⚡ Log Trade";
+      $("trade-cancel-edit").hidden = true;
+    }
+    if (settingsModal.hidden) applyTheme(settings.theme);
+    renderAll();
+    updateLiveCalc();
+    updateRiskGate();
+    refreshPreservedBackupButton();
+    toast("Updated in another tab — showing the latest saved data. Unsaved form drafts here were kept.");
+  }, 120);
+});
+
 function exportJSON() {
   const payload = { app: "TradeForge", version: 3, exportedAt: new Date().toISOString(), settings, trades };
   download(`tradeforge-backup-${todayStr()}.json`, JSON.stringify(payload, null, 2), "application/json");
@@ -1373,7 +1441,7 @@ $("trade-cancel-edit").addEventListener("click", cancelEdit);
 ["f-market", "f-result"].forEach((id) => $(id).addEventListener("change", () => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }));
 $("f-symbol").addEventListener("input", debounce(() => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }, 90));
 
-["r-risk", "r-entry", "r-stop", "r-target", "r-contract", "r-quote", "r-conversion", "r-cost-fees", "r-cost-spread", "r-cost-slippage", "r-cost-funding"]
+["r-risk", "r-max-loss", "r-entry", "r-stop", "r-target", "r-contract", "r-quote", "r-conversion", "r-cost-fees", "r-cost-spread", "r-cost-slippage", "r-cost-funding"]
   .forEach((id) => $(id).addEventListener("input", updateRiskGate));
 $("r-contract").addEventListener("input", (event) => { event.target.dataset.touched = "1"; });
 $("r-market").addEventListener("change", () => {
@@ -1414,6 +1482,7 @@ $("license-key").addEventListener("input", () => setLicenseStatus(""));
 $("export-json").addEventListener("click", exportJSON);
 $("import-json").addEventListener("click", () => $("import-file").click());
 $("export-csv").addEventListener("click", exportCSV);
+$("download-preserved-backup").addEventListener("click", downloadPreservedBackup);
 $("import-file").addEventListener("change", (event) => {
   const file = event.target.files?.[0];
   if (file) importFile(file);

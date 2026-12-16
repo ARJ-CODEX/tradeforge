@@ -58,6 +58,9 @@ to the Journal until there is data to show.
   for non-USD quotes in every market; an empty field is never treated as a
   rate of 1. Use the rate that applied to the trade; TradeForge does not
   fetch live exchange rates.
+- Exit must be greater than zero. The live calculation shows no result
+  until Exit is entered, and an empty or zero exit is rejected on save —
+  it is never treated as a total loss. Enter the actual exit price.
 - The live calculation shows net profit and loss, the itemized costs,
   planned risk, R multiple, and a warning when planned risk exceeds your
   limit. Planned risk is stop-distance risk plus recorded costs, and that
@@ -82,7 +85,12 @@ to the Journal until there is data to show.
   Settings. Target and the itemized estimated costs stay visible; contract
   size and currency conversion are under the expandable "Optional: contract
   size & currency conversion" section.
-- Position size = (balance x risk % - estimated costs) divided by
+- The optional "Max loss (USD, optional cap)" field is a hard dollar
+  ceiling. When it is smaller than the percentage budget
+  (balance x risk %), the cap sets the position size instead, and the
+  result says so. Estimated costs come out of the capped budget too, so
+  planned risk never exceeds the cap. Leave it empty for no dollar cap.
+- Position size = (risk budget - estimated costs) divided by
   (stop distance x contract size x conversion rate), rounded down to a
   tradable step: whole shares for stocks, 0.01 lots for forex, and
   0.00000001 units for crypto. Rounding down keeps planned risk within
@@ -92,6 +100,8 @@ to the Journal until there is data to show.
   The result breaks the budget down into stop-distance risk, each cost item,
   and unused budget, and shows net reward at target after estimated costs.
   If estimated costs consume the full gross reward, that is flagged.
+  The ratio card reads "Risk : Reward" as 1 : N, meaning net reward at
+  target is N times the planned risk.
   Anything you do not enter is excluded: unexpected spread widening,
   slippage beyond your estimate, funding changes, and price gaps can still
   make the realized loss larger than planned.
@@ -201,7 +211,13 @@ Open "Pro & Support" from the tabs or the main menu.
 - If storage is full or blocked, TradeForge reports the failure and rolls the
   change back instead of claiming a save that a reload would lose.
 - If stored data is unreadable, a backup copy is preserved under a separate
-  local key before anything is repaired, and you are told to import a backup.
+  local key before anything is repaired. Download it from the message shown
+  or from Settings ("Download preserved unreadable-data copy"), then import
+  a backup to restore. The preserved copy is the original data exactly as
+  stored, so it may be repairable by hand.
+- If TradeForge is open in two tabs of the same browser, saving in one tab
+  updates the other tab to the latest saved data instead of letting a stale
+  tab overwrite it. Unsaved form drafts in the other tab are kept.
 - Export backups regularly, especially before clearing site or app data,
   switching devices, or reinstalling. There is no account or cloud copy.
 
@@ -216,8 +232,12 @@ Open "Pro & Support" from the tabs or the main menu.
 
 ## Troubleshooting
 
-- Risk size is too small: check balance, risk percentage, stop distance,
-  estimated costs, contract size, and the conversion rate.
+- Risk size is too small: check balance, risk percentage, the optional
+  maximum-loss cap, stop distance, estimated costs, contract size, and the
+  conversion rate.
+- A trade will not save because of Exit: exit must be the actual exit price,
+  greater than zero. An empty or zero exit is rejected, never recorded as a
+  total loss.
 - A non-USD quote is rejected: enter the USD value of one quote-currency
   unit. This applies to crypto and stocks as well as forex.
 - Import fails: check the file type, required CSV columns, dates

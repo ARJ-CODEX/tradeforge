@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v7/);
+  assert.match(sw, /tradeforge-v8/);
   assert.match(sw, /response\.ok/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -388,10 +388,18 @@ test("manifest, head icons, service worker, and packages agree on real files", (
   assert.equal(bySrc.get("icon.svg").type, "image/svg+xml");
   assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon\.png"/);
   assert.match(html, /rel="icon" type="image\/png" sizes="192x192" href="icon-192\.png"/);
-  for (const asset of ["guide.js", "icon.svg", "icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"]) {
-    assert.ok(sw.includes(`"${asset}"`), `service worker precaches ${asset}`);
+  for (const asset of ["core.js", "app.js", "guide.js", "sw.js", "style.css", "index.html", "manifest.json", "icon.svg", "icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"]) {
+    if (asset !== "sw.js") assert.ok(sw.includes(`"${asset}"`), `service worker precaches ${asset}`);
     assert.ok(desktopPackage.build.extraResources[0].filter.includes(asset), `desktop bundles ${asset}`);
     assert.ok(workflow.includes(asset), `Android workflow copies ${asset}`);
+  }
+  assert.ok(desktopPackage.build.extraResources[0].filter.includes("GUIDE.md"), "desktop bundles GUIDE.md");
+  assert.ok(workflow.includes("GUIDE.md"), "Android workflow copies GUIDE.md");
+  // The Android staging copy list itself must name every runtime asset, so a
+  // future edit cannot silently ship an APK missing core/guide/icon files.
+  const copyLine = workflow.split("\n").find((line) => line.includes("mobile/www/"));
+  for (const asset of ["index.html", "style.css", "core.js", "app.js", "guide.js", "sw.js", "icon.svg", "manifest.json", "GUIDE.md"]) {
+    assert.ok(copyLine.includes(asset), `Android staging copies ${asset}`);
   }
 });
 
@@ -754,4 +762,84 @@ test("motion is smooth, compositor-friendly, and reduced-motion safe", () => {
   assert.match(app, /dirtyViews/);
   assert.match(app, /scheduleRender\(currentView\)/);
   assert.doesNotMatch(app, /function renderAll\(\) \{\s*renderDashboard\(\);\s*renderAnalytics\(\);/);
+});
+
+
+test("empty or zero exit is rejected, never a fabricated total loss", () => {
+  for (const exit of [0, "", null, undefined, -5, "abc"]) {
+    const { trade, error } = Core.normalizeTrade({ ...baseTrade, exit });
+    assert.equal(trade, undefined, `exit=${String(exit)}`);
+    assert.match(error, /Exit must be greater than zero/);
+  }
+  const app = read("app.js");
+  assert.match(app, /Enter Exit to see net P&L — no result is shown without it/);
+  assert.match(app, /const exitEntered = \$\("t-exit"\)\.value\.trim\(\) !== ""/);
+});
+
+test("Risk Gate maximum-loss dollar cap binds below the percentage budget", () => {
+  const base = { balance: 10000, riskPct: 2, market: "crypto", direction: "long", entry: 100, stop: 90, target: 120 };
+  const uncapped = Core.calculateRisk(base);
+  assert.equal(uncapped.riskBudget, 200);
+  assert.equal(uncapped.budgetCappedByMaxLoss, false);
+  const capped = Core.calculateRisk({ ...base, maxLoss: 50 });
+  assert.equal(capped.riskBudget, 50);
+  assert.equal(capped.pctBudget, 200);
+  assert.equal(capped.budgetCappedByMaxLoss, true);
+  assert.ok(capped.plannedRisk <= 50, `planned ${capped.plannedRisk} <= cap 50`);
+  assert.equal(capped.size, 5);
+  const loose = Core.calculateRisk({ ...base, maxLoss: 500 });
+  assert.equal(loose.riskBudget, 200);
+  assert.equal(loose.budgetCappedByMaxLoss, false);
+  for (const maxLoss of [0, -10, "abc", Infinity]) {
+    assert.match(Core.calculateRisk({ ...base, maxLoss }).error, /Maximum loss must be greater than zero/);
+  }
+  // Costs come out of the capped budget too; planned risk never exceeds it.
+  const withCosts = Core.calculateRisk({ ...base, maxLoss: 60, costBreakdown: { fees: 10, spreadCost: 5 } });
+  assert.ok(withCosts.plannedRisk <= 60);
+  const html = read("index.html");
+  const app = read("app.js");
+  assert.match(html, /id="r-max-loss"/);
+  assert.match(app, /maxLoss: \$\("r-max-loss"\)/);
+});
+
+test("risk-to-reward label reads in the same order as its 1 : N value", () => {
+  const app = read("app.js");
+  assert.match(app, /"Risk : Reward"/);
+  assert.doesNotMatch(app, /"Reward : Risk"/);
+  assert.match(app, /net reward is \$\{fmtNum\(result\.rewardRisk, 2\)\} times the planned risk/);
+});
+
+test("preserved unreadable data is downloadable and tabs stay in sync", () => {
+  const app = read("app.js");
+  const html = read("index.html");
+  assert.match(html, /id="download-preserved-backup"/);
+  assert.match(app, /function downloadPreservedBackup/);
+  assert.match(app, /tradeforge-preserved-unreadable-data-/);
+  assert.match(app, /Download preserved copy/);
+  assert.match(app, /window\.addEventListener\("storage"/);
+  assert.match(app, /Updated in another tab/);
+  // Toast actions must be clickable despite the shell ignoring pointers.
+  assert.match(app, /classList\.toggle\("has-action"/);
+  assert.match(read("style.css"), /\.toast\.show\.has-action \{ pointer-events: auto; \}/);
+});
+
+test("guide renders Markdown as DOM and cannot cover toast or modal", () => {
+  const guide = read("guide.js");
+  const css = read("style.css");
+  assert.match(guide, /function renderGuide/);
+  assert.doesNotMatch(guide, /body\.textContent = guideText/);
+  assert.doesNotMatch(guide, /innerHTML/);
+  assert.match(css, /\.arj-guide-body h3/);
+  assert.match(css, /body\.modal-open \.arj-guide-button \{ display: none; \}/);
+  assert.match(css, /\.toast \{[^}]*bottom: calc\(78px/);
+  assert.match(css, /scroll-margin-bottom: 96px/);
+});
+
+test("large-font and 320px layout contracts wrap instead of clipping", () => {
+  const css = read("style.css");
+  assert.match(css, /\.header \{ flex-wrap: wrap/);
+  assert.match(css, /\.tab-btn \{\s*min-width: 0; white-space: normal/);
+  assert.match(css, /\.pro-feature-item \{ flex-wrap: wrap; \}/);
+  assert.match(css, /minmax\(min\(240px, 100%\), 1fr\)/);
+  assert.match(css, /\.stat-label[^{]*\{ font-size: \.8rem; \}/);
 });

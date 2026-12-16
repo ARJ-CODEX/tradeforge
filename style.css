@@ -1054,3 +1054,83 @@ details.advanced[open] > *:not(summary) { animation: fade-up .25s ease both; }
     animation: none !important;
   }
 }
+
+/* ---------- Verification fixes: large fonts, 320px, guide/toast layering ----------
+   Text must wrap inside its frame at 200% font size and 320px width; the
+   fixed Guide button must never cover the toast, a modal, or focused
+   controls, and the guide body is rendered Markdown, not raw text. */
+.header { flex-wrap: wrap; gap: 10px; }
+.brand { min-width: 0; flex-wrap: wrap; }
+.header-actions { flex-wrap: wrap; margin-left: auto; }
+.tab-btn {
+  min-width: 0; white-space: normal; overflow-wrap: break-word;
+  line-height: 1.3; text-align: center;
+}
+.btn, .chip, .seg-btn, .trade-action, .menu-panel button {
+  white-space: normal; overflow-wrap: break-word; text-align: center;
+}
+.stat-grid { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); }
+.risk-cards { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.pro-support-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.pro-feature-item { flex-wrap: wrap; }
+.pro-feature-item > * { min-width: 0; overflow-wrap: break-word; }
+.pro-feature-badge { overflow-wrap: anywhere; }
+.settings-grid label { min-width: 0; }
+@media (max-width: 640px) { .form-row label { min-width: 100%; } }
+/* Toast actions (Undo, Download preserved copy) must be clickable: the
+   toast shell ignores pointer events, an action toast accepts them. */
+.toast.show.has-action { pointer-events: auto; }
+input, select, textarea { min-width: 0; max-width: 100%; }
+.filter-bar { flex-wrap: wrap; }
+.filter-bar > * { min-width: 0; }
+.view-toolbar { flex-wrap: wrap; gap: 8px; }
+.editor-actions, .io-row, .modal-actions { flex-wrap: wrap; }
+.trade-actions { flex-wrap: wrap; }
+.rv, .stat-value { overflow-wrap: anywhere; }
+/* Tabs size to their labels and wrap to fewer per row at large fonts,
+   instead of breaking words mid-syllable inside a fixed fraction. */
+.tabs { flex-wrap: wrap; }
+.tab-btn { flex: 1 1 auto; }
+/* Readable minimum sizes for labels (never below ~12.5px at default root). */
+.brand-sub, .stat-label, .trade-date, .pro-feature-badge { font-size: .8rem; }
+.rl, .analytics-table th { font-size: .78rem; }
+.trade-r { font-size: .8rem; }
+/* Toast sits above the Guide button's corner so they can never overlap. */
+.toast {
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  flex-wrap: wrap; justify-content: center; text-align: center;
+  overflow-wrap: anywhere; z-index: 120;
+}
+.toast-action { min-height: 44px; }
+/* Guide button: below modals/menus/toast, hidden while a modal is open,
+   compact on narrow screens, clear of safe areas. */
+.arj-guide-button {
+  z-index: 40;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+body.modal-open .arj-guide-button { display: none; }
+@media (max-width: 480px) {
+  .arj-guide-button { padding: 0 14px; font-size: 14px; right: calc(10px + env(safe-area-inset-right, 0px)); }
+  .tab-btn { flex: 1 1 auto; }
+}
+/* Focused/scrolled-to controls stop clear of the fixed Guide button. */
+button, input, select, textarea, a, [tabindex] { scroll-margin-bottom: 96px; }
+html { scroll-padding-bottom: 96px; }
+/* Rendered guide typography (headings/lists/paragraphs from guide.js). */
+.arj-guide-body { white-space: normal; }
+.arj-guide-body h2 { font-size: 1.45rem; line-height: 1.25; margin: 4px 0 12px; color: #f2c94c; overflow-wrap: break-word; }
+.arj-guide-body h3 { font-size: 1.15rem; line-height: 1.3; margin: 22px 0 8px; color: #f2c94c; overflow-wrap: break-word; }
+.arj-guide-body h4 { font-size: 1rem; margin: 16px 0 6px; overflow-wrap: break-word; }
+.arj-guide-body p { margin: 0 0 12px; }
+.arj-guide-body ul, .arj-guide-body ol { margin: 0 0 14px 22px; display: flex; flex-direction: column; gap: 7px; }
+.arj-guide-body li { overflow-wrap: break-word; }
+.arj-guide-body code {
+  font-family: ui-monospace, Consolas, monospace; font-size: .92em;
+  background: rgb(212 175 55 / .14); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere;
+}
+.arj-guide-body a { color: #f2c94c; overflow-wrap: anywhere; }
+.arj-guide-head { flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) {
+  .arj-guide-button { transition: none; }
+}

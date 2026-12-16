@@ -202,7 +202,7 @@
       raw.conversionRate === "" || raw.conversionRate == null ? 1 : finite(raw.conversionRate);
 
     if (!Number.isFinite(entry) || entry <= 0 || entry > MAX_PRICE) return { error: "Entry must be greater than zero and within a supported range." };
-    if (!Number.isFinite(exit) || exit < 0 || exit > MAX_PRICE) return { error: "Exit must be zero or greater and within a supported range." };
+    if (!Number.isFinite(exit) || exit <= 0 || exit > MAX_PRICE) return { error: "Exit must be greater than zero and within a supported range. Enter the actual exit price; an empty or zero exit is never treated as a total loss." };
     if (!Number.isFinite(size) || size <= 0 || size > MAX_SIZE) return { error: "Size must be greater than zero and within a supported range." };
     if (!Number.isFinite(contractRaw) || contractRaw <= 0 || contractRaw > MAX_CONTRACT) return { error: "Contract must be greater than zero and within a supported range." };
     if (!Number.isFinite(stop) || stop < 0 || stop > MAX_PRICE) return { error: "Stop must be zero or greater and within a supported range." };
@@ -517,6 +517,9 @@
       ? 0
       : finite(input.estimatedCosts);
     const estimatedCosts = legacyCosts + COST_FIELDS.reduce((sum, field) => sum + costBreakdown[field], 0);
+    // Optional hard dollar cap: when set, the effective budget is the
+    // smaller of the percentage budget and this maximum loss in USD.
+    const maxLoss = input.maxLoss === "" || input.maxLoss == null ? null : finite(input.maxLoss);
     const quoteCurrency = (cleanText(input.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
 
     if (!MARKETS[market]) return { error: "Choose a supported market." };
@@ -548,7 +551,11 @@
       return { error: "Estimated fees, spread, slippage, and funding costs must each be zero or greater and within a supported range." };
     }
 
-    const riskBudget = (balance * riskPct) / 100;
+    if (maxLoss !== null && (!Number.isFinite(maxLoss) || maxLoss <= 0 || maxLoss > 1e12)) {
+      return { error: "Maximum loss must be greater than zero (USD), or left empty for no dollar cap." };
+    }
+    const pctBudget = (balance * riskPct) / 100;
+    const riskBudget = maxLoss === null ? pctBudget : Math.min(pctBudget, maxLoss);
     if (estimatedCosts >= riskBudget) return { error: "Estimated costs consume the full risk budget." };
     const perUnitRisk = Math.abs(entry - stop) * contract * conversionRate;
     if (!Number.isFinite(perUnitRisk) || perUnitRisk <= 0) {
@@ -595,6 +602,9 @@
       sizeStep,
       sizeUnit: MARKETS[market].sizeUnit,
       riskBudget,
+      pctBudget,
+      maxLoss,
+      budgetCappedByMaxLoss: maxLoss !== null && maxLoss < pctBudget,
       plannedRisk,
       plannedRiskPct: (plannedRisk / balance) * 100,
       estimatedCosts,

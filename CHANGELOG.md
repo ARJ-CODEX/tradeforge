@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Second-opinion verification fixes (2026-12-16)
+
+- Fixed the live calculation inventing a total-loss result before Exit was entered: no result is shown without Exit, and empty/zero/negative exits are rejected in the journal, imports, and stored-data repair instead of being saved as a fabricated -100% trade.
+- Fixed the ratio card reading "Reward : Risk" next to a 1 : N value; it now reads "Risk : Reward" and the result text states that net reward is N times planned risk.
+- Added an optional maximum-loss (USD) cap to the Risk Gate: when smaller than the percentage budget it sets the position size, estimated costs are deducted from the capped budget, and the result explains which budget bound. Invalid caps are rejected.
+- Preserved unreadable-data copies are now downloadable from the warning message and from Settings instead of being stranded in local storage.
+- Multi-tab safety: saving in one tab updates other open tabs to the latest saved data (unsaved drafts kept) instead of a stale tab silently overwriting newer trades.
+- The in-app guide now renders as formatted headings, lists, and paragraphs (DOM text nodes only, no raw HTML) instead of raw Markdown text. The Guide button no longer covers the toast (toast sits above its corner), is hidden while Settings is open, respects safe areas, and focused controls scroll clear of it.
+- Large-font (200%) and 320px layout fixes: header and tabs wrap instead of clipping, Pro feature rows and badges wrap, grids shrink to the frame, and the smallest labels were raised to readable sizes. Verified no horizontal overflow at 320px at normal and 200% font size.
+- Android staging and the desktop bundle now also include `sw.js` and `GUIDE.md`; a regression test asserts the Android copy list itself names every runtime asset (`core.js`, `guide.js`, `icon.svg`, and the rest) so an APK cannot silently ship without them.
+- Service worker cache bumped to `tradeforge-v8`.
+
 ### Motion and performance pass (2026-12-16)
 
 - Audited every click, menu, panel, transition, loading, success, and error state for animation: narrowed blanket `transition: all` rules to transform/opacity/background/color, added entrance animation for calculation pills, risk results, success/error banners, license status, list items, and expandable sections, animated link/theme changes, and press feedback on all remaining controls.

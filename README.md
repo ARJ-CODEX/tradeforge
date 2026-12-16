@@ -32,7 +32,7 @@ On first run, the Dashboard shows three starting steps as buttons: set balance a
 
 ## Risk calculation
 
-Risk Gate validates direction, entry, stop, target, account balance, and risk percentage. Optional estimated fees, spread, slippage, and funding/other costs are entered item by item in USD and deducted from the risk budget before sizing. The result breaks the budget down into stop-distance risk, each cost item, and unused budget left by rounding down to the supported market increment, and shows net reward at target after estimated costs.
+Risk Gate validates direction, entry, stop, target, account balance, and risk percentage. An optional maximum-loss cap in USD acts as a hard dollar ceiling: when it is smaller than the percentage budget it sets the position size, and the result explains which budget bound. The ratio card reads Risk : Reward as 1 : N (net reward is N times planned risk). Optional estimated fees, spread, slippage, and funding/other costs are entered item by item in USD and deducted from the risk budget before sizing. The result breaks the budget down into stop-distance risk, each cost item, and unused budget left by rounding down to the supported market increment, and shows net reward at target after estimated costs.
 
 Journal trades record the same four cost items. Net profit and loss subtracts total recorded costs. Planned risk (stop-distance risk plus recorded costs) is compared with the risk limit, while R multiples keep the conventional stop-distance denominator, so a stop-out that also paid costs reads below -1R and cost drag stays visible. Expectancy is reported in USD and in R with its sample size; it describes the recorded sample only.
 
@@ -51,7 +51,7 @@ Pro would add record-keeping and reporting tools only. It does not provide tradi
 
 Journal data is stored locally in the current browser or application profile. Web, desktop, and Android storage are separate unless data is exported and imported. Export a backup before clearing site or application data.
 
-Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data, overflow-scale values are rejected, and rounding is symmetric for gains and losses. CSV export neutralizes spreadsheet formula injection in text while keeping negative numbers numeric. If local storage is full or blocked, the change is rolled back and reported instead of being claimed as saved. Unreadable stored data is preserved as a local backup copy before repair.
+Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data, overflow-scale values are rejected, and rounding is symmetric for gains and losses. CSV export neutralizes spreadsheet formula injection in text while keeping negative numbers numeric. If local storage is full or blocked, the change is rolled back and reported instead of being claimed as saved. Unreadable stored data is preserved as a local backup copy before repair and can be downloaded from Settings. Exit prices must be greater than zero; an empty or zero exit is rejected and never recorded as a total loss. Saving in one browser tab updates other open tabs instead of letting a stale tab overwrite newer data.
 
 ## Run locally
 

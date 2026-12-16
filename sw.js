@@ -2,7 +2,7 @@
    Navigations are network-first so updates arrive promptly; static assets
    use stale-while-revalidate for a fast, fluid offline shell. Only successful
    same-origin GET responses are cached. */
-const CACHE = "tradeforge-v7";
+const CACHE = "tradeforge-v8";
 const ASSETS = ["./", "index.html", "style.css", "core.js", "app.js", "guide.js", "icon.svg", "icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico", "manifest.json"];
 
 self.addEventListener("install", (event) => {
