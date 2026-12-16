@@ -29,6 +29,10 @@ let lastDeleted = null;
 let lastFocusedElement = null;
 let menuOpen = false;
 let renderFrame = 0;
+let tiltFrame = 0;
+let journalLimit = 100;
+let settingsOriginalTheme = null;
+const JOURNAL_PAGE = 100;
 const pendingRenders = new Set();
 
 const $ = (id) => document.getElementById(id);
@@ -51,10 +55,12 @@ function uid() {
     : `tf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 function fmtMoney(value) {
+  if (!Number.isFinite(value)) return "—";
   const sign = value < 0 ? "-" : "";
   return `${sign}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 function fmtNum(value, digits = 2) {
+  if (!Number.isFinite(Number(value))) return "—";
   return Number(value).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits });
 }
 const todayStr = () => localDateString();
@@ -85,17 +91,49 @@ function persist() {
   return saveJSON("tradeforge.trades", trades) && saveJSON("tradeforge.settings", settings);
 }
 
+function preserveRawBackup(key, raw) {
+  // Keep the first unmodified copy so repair never silently destroys data.
+  try {
+    if (raw && !localStorage.getItem(key)) localStorage.setItem(key, raw);
+  } catch { /* backup is best-effort when storage itself is failing */ }
+}
 function loadState() {
   const hadSettings = Boolean(localStorage.getItem("tradeforge.settings"));
   settings = normalizeSettings(loadJSON("tradeforge.settings", {}));
   if (!hadSettings) settings.theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  const stored = loadJSON("tradeforge.trades", []);
-  const normalized = normalizeTrades(Array.isArray(stored) ? stored : [], { settings, snapshotBalance: true });
-  trades = normalized.trades;
-  if (Array.isArray(stored) && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
-  if (normalized.rejected.length) {
-    setTimeout(() => toast(`${normalized.rejected.length} invalid stored trade(s) were skipped.`, "error"), 400);
+  let rawTrades = null;
+  let stored = [];
+  let corrupt = false;
+  try {
+    rawTrades = localStorage.getItem("tradeforge.trades");
+    stored = rawTrades ? JSON.parse(rawTrades) : [];
+    if (!Array.isArray(stored)) corrupt = true;
+  } catch { corrupt = true; }
+  if (corrupt) {
+    preserveRawBackup("tradeforge.trades.corrupt-backup", rawTrades);
+    stored = [];
   }
+  // Stored trades keep their own snapshots (or none for legacy records) and
+  // identical trades are preserved; only invalid rows are skipped, with the
+  // original preserved first.
+  const normalized = normalizeTrades(stored, { settings, dedupeFingerprints: false });
+  trades = normalized.trades;
+  if (normalized.rejected.length) preserveRawBackup("tradeforge.trades.pre-repair-backup", rawTrades);
+  if (!corrupt && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
+  if (corrupt) {
+    setTimeout(() => toast("Stored journal data was unreadable. A backup copy was preserved; import a backup to restore.", "error"), 400);
+  } else if (normalized.rejected.length) {
+    setTimeout(() => toast(`${normalized.rejected.length} invalid stored trade(s) were skipped. The original data was preserved as a backup.`, "error"), 400);
+  }
+}
+function commitState(previousTrades, previousSettings) {
+  // Returns true only when the new state is actually stored. On failure the
+  // in-memory state rolls back so the UI never claims a save that a reload
+  // would lose.
+  if (persist()) return true;
+  trades = previousTrades;
+  if (previousSettings) settings = previousSettings;
+  return false;
 }
 
 function applyTheme(theme = settings.theme) {
@@ -233,7 +271,9 @@ function readForm() {
     size: Number($("t-size").value),
     contract: Number($("t-contract").value) || MARKETS[market].contract,
     quoteCurrency: market === "forex" ? $("t-quote").value.trim().toUpperCase() || "USD" : "USD",
-    conversionRate: market === "forex" ? Number($("t-conversion").value) : 1,
+    conversionRate: market !== "forex" || ($("t-quote").value.trim().toUpperCase() || "USD") === "USD"
+      ? 1
+      : $("t-conversion").value === "" ? "" : Number($("t-conversion").value),
     fees: Number($("t-fees").value) || 0,
     emotion: $("t-emotion").value,
     setup: $("t-setup").value.trim(),
@@ -256,7 +296,10 @@ function updateLiveCalc() {
     { settings, snapshotBalance: true, requireConversionRate: form.market === "forex" }
   );
   if (!result.trade || !form.symbol || !(form.entry > 0) || !(form.size > 0)) {
-    box.replaceChildren(pill(result.error || "Fill symbol, entry, exit & size — math appears here ⚡", Boolean(result.error && form.symbol)));
+    const started = Boolean(form.symbol && (form.entry > 0 || form.exit > 0 || form.size > 0));
+    box.replaceChildren(started && result.error
+      ? pill(result.error, true)
+      : pill("Fill symbol, entry, exit & size — math appears here ⚡"));
     return;
   }
   const trade = result.trade;
@@ -292,9 +335,11 @@ function submitTrade(event) {
     riskLimitSnapshot: existing?.riskLimitSnapshot ?? settings.riskLimit,
   }, { settings, requireConversionRate: form.market === "forex" });
   if (!result.trade) return toast(result.error, "error");
+  if (result.trade.date > todayStr() && !confirm("This trade is dated in the future. Save it anyway?")) return;
   const fingerprint = tradeFingerprint(result.trade);
   const duplicate = trades.some((trade) => trade.id !== result.trade.id && tradeFingerprint(trade) === fingerprint);
   if (duplicate && !confirm("An identical trade already exists. Save another copy?")) return;
+  const previousTrades = [...trades];
   if (existing) {
     trades = trades.map((trade) => trade.id === existing.id ? result.trade : trade);
     editingId = null;
@@ -305,7 +350,10 @@ function submitTrade(event) {
     trades.unshift(result.trade);
     toast(`Logged ${result.trade.symbol} — ${result.trade.pnl >= 0 ? "+" : ""}${fmtMoney(result.trade.pnl)} ${result.trade.pnl >= 0 ? "✅" : "❌"}`);
   }
-  persist();
+  if (!commitState(previousTrades)) {
+    renderAll();
+    return toast("Trade was not saved because storage is full or blocked. Export a backup, then try again.", "error");
+  }
   renderAll();
   clearVolatileFields();
 }
@@ -323,7 +371,7 @@ function startEdit(trade) {
   $("t-size").value = trade.size;
   $("t-contract").value = trade.contract;
   $("t-quote").value = trade.quoteCurrency || "USD";
-  $("t-conversion").value = trade.conversionRate || 1;
+  $("t-conversion").value = trade.quoteCurrency && trade.quoteCurrency !== "USD" ? trade.conversionRate : "";
   $("t-fees").value = trade.fees || 0;
   $("t-emotion").value = trade.emotion;
   $("t-setup").value = trade.setup || "";
@@ -350,20 +398,43 @@ function cancelEdit() {
   clearVolatileFields();
   toast("Edit cancelled.");
 }
+function duplicateTrade(trade) {
+  const previousTrades = trades;
+  const copy = { ...trade, id: uid(), mistakes: [...(trade.mistakes || [])] };
+  trades = [copy, ...trades];
+  if (!commitState(previousTrades)) {
+    renderAll();
+    return toast("Duplicate was not saved because storage is full or blocked.", "error");
+  }
+  renderAll();
+  toast(`Duplicated ${trade.symbol}. Edit the copy if details differ.`);
+}
 function deleteTrade(id) {
   const index = trades.findIndex((trade) => trade.id === id);
   if (index < 0 || !confirm("Delete this trade from the journal?")) return;
-  const [removed] = trades.splice(index, 1);
+  const previousTrades = trades;
+  const removed = trades[index];
+  trades = trades.filter((trade) => trade.id !== id);
+  if (!commitState(previousTrades)) {
+    renderAll();
+    return toast("Delete was not saved because storage is full or blocked.", "error");
+  }
   lastDeleted = { trade: removed, index };
-  persist();
   renderAll();
   toast("Trade deleted.", "success", {
     label: "Undo",
     run: () => {
       if (!lastDeleted) return;
-      trades.splice(Math.min(lastDeleted.index, trades.length), 0, lastDeleted.trade);
+      const beforeUndo = trades;
+      const restored = [...trades];
+      restored.splice(Math.min(lastDeleted.index, restored.length), 0, lastDeleted.trade);
+      trades = restored;
+      if (!commitState(beforeUndo)) {
+        renderAll();
+        toast("Undo was not saved because storage is full or blocked.", "error");
+        return;
+      }
       lastDeleted = null;
-      persist();
       renderAll();
     },
   });
@@ -382,9 +453,16 @@ function tradePassesFilters(trade) {
 }
 function renderJournal() {
   const list = $("trade-list");
-  const visible = trades.filter(tradePassesFilters);
+  // Newest date first; insertion order breaks same-day ties. Rendering is
+  // capped so a journal with thousands of trades stays fluid.
+  const visible = trades
+    .map((trade, index) => ({ trade, index }))
+    .filter(({ trade }) => tradePassesFilters(trade))
+    .sort((a, b) => (a.trade.date === b.trade.date ? a.index - b.index : a.trade.date < b.trade.date ? 1 : -1))
+    .map(({ trade }) => trade);
+  const shown = visible.slice(0, journalLimit);
   const fragment = document.createDocumentFragment();
-  for (const trade of visible) {
+  for (const trade of shown) {
     const item = document.createElement("li");
     item.className = "trade-item";
     const main = document.createElement("div");
@@ -431,16 +509,24 @@ function renderJournal() {
     edit.type = "button"; edit.className = "trade-action"; edit.textContent = "Edit";
     edit.setAttribute("aria-label", `Edit trade ${trade.symbol}`);
     edit.addEventListener("click", () => startEdit(trade));
+    const dup = document.createElement("button");
+    dup.type = "button"; dup.className = "trade-action"; dup.textContent = "Duplicate";
+    dup.setAttribute("aria-label", `Duplicate trade ${trade.symbol}`);
+    dup.addEventListener("click", () => duplicateTrade(trade));
     const del = document.createElement("button");
     del.type = "button"; del.className = "trade-action danger"; del.textContent = "Delete";
     del.setAttribute("aria-label", `Delete trade ${trade.symbol}`);
     del.addEventListener("click", () => deleteTrade(trade.id));
-    actions.append(edit, del);
+    actions.append(edit, dup, del);
     item.append(main, actions);
     fragment.appendChild(item);
   }
   list.replaceChildren(fragment);
   $("list-empty").hidden = visible.length > 0;
+  $("list-count").textContent = visible.length
+    ? `Showing ${shown.length} of ${visible.length} trade${visible.length === 1 ? "" : "s"}`
+    : "";
+  $("list-more").hidden = shown.length >= visible.length;
 }
 
 /* Dashboard and charts */
@@ -478,11 +564,14 @@ function drawEquity() {
   const height = 220;
   const x = prepareCanvas(canvas, width, height);
   const pad = { left: 12, right: 12, top: 18, bottom: 20 };
-  const values = [0, ...points.map((point) => point.cum)];
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  let min = 0, max = 0;
+  for (const point of points) { min = Math.min(min, point.cum); max = Math.max(max, point.cum); }
   const span = max - min || 1;
-  const X = (index) => pad.left + (index / Math.max(1, points.length - 1)) * (width - pad.left - pad.right);
+  // Downsample very large journals to at most ~600 plotted points, keeping
+  // the first and last points exact.
+  const step = Math.max(1, Math.ceil(points.length / 600));
+  const plotted = points.filter((_, index) => index % step === 0 || index === points.length - 1);
+  const X = (index) => pad.left + (index / Math.max(1, plotted.length - 1)) * (width - pad.left - pad.right);
   const Y = (value) => pad.top + (1 - (value - min) / span) * (height - pad.top - pad.bottom);
   const light = settings.theme === "light";
   x.clearRect(0, 0, width, height);
@@ -494,22 +583,22 @@ function drawEquity() {
   fill.addColorStop(0, "rgba(229,9,20,.28)");
   fill.addColorStop(1, "rgba(212,175,55,.03)");
   x.beginPath();
-  x.moveTo(X(0), Y(points[0].cum));
-  points.forEach((point, index) => x.lineTo(X(index), Y(point.cum)));
-  x.lineTo(X(points.length - 1), height - pad.bottom);
+  x.moveTo(X(0), Y(plotted[0].cum));
+  plotted.forEach((point, index) => x.lineTo(X(index), Y(point.cum)));
+  x.lineTo(X(plotted.length - 1), height - pad.bottom);
   x.lineTo(X(0), height - pad.bottom);
   x.closePath(); x.fillStyle = fill; x.fill();
   x.beginPath();
-  x.moveTo(X(0), Y(points[0].cum));
-  points.forEach((point, index) => x.lineTo(X(index), Y(point.cum)));
+  x.moveTo(X(0), Y(plotted[0].cum));
+  plotted.forEach((point, index) => x.lineTo(X(index), Y(point.cum)));
   x.strokeStyle = "#E50914"; x.lineWidth = 2.5; x.lineJoin = "round"; x.lineCap = "round"; x.stroke();
   const last = points[points.length - 1];
-  x.beginPath(); x.arc(X(points.length - 1), Y(last.cum), 5, 0, Math.PI * 2);
+  x.beginPath(); x.arc(X(plotted.length - 1), Y(last.cum), 5, 0, Math.PI * 2);
   x.fillStyle = "#D4AF37"; x.fill();
   x.strokeStyle = light ? "#16161C" : "#F5F5F7"; x.lineWidth = 2; x.stroke();
   summary.textContent = `Cumulative P&L is ${last.cum >= 0 ? "+" : ""}${fmtMoney(last.cum)} across ${points.length} trade${points.length === 1 ? "" : "s"}.`;
 }
-function drawTilt() {
+function drawTilt(animatedScore = null) {
   const canvas = $("tilt-canvas");
   const x = prepareCanvas(canvas, 260, 160);
   const cx = 130, cy = 140, radius = 100;
@@ -517,11 +606,12 @@ function drawTilt() {
     x.beginPath(); x.arc(cx, cy, radius, start, end);
     x.strokeStyle = color; x.lineWidth = 14; x.lineCap = "round"; x.stroke();
   };
-  segment(Math.PI, Math.PI * 0.9, "#D4AF37");
-  segment(Math.PI * 0.9, Math.PI * 0.7, "#FFC93C");
-  segment(Math.PI * 0.7, 0, "#E50914");
+  segment(Math.PI, Math.PI * 1.3, "#D4AF37");
+  segment(Math.PI * 1.3, Math.PI * 1.7, "#FFC93C");
+  segment(Math.PI * 1.7, Math.PI * 2, "#E50914");
   const { score, violations, n } = tiltScore(trades, settings);
-  const angle = Math.PI * (1 - Math.min(1, score));
+  const shownScore = animatedScore === null ? score : animatedScore;
+  const angle = Math.PI * (1 + Math.min(1, Math.max(0, shownScore)));
   x.beginPath(); x.moveTo(cx, cy);
   x.lineTo(cx + Math.cos(angle) * (radius - 22), cy + Math.sin(angle) * (radius - 22));
   x.strokeStyle = settings.theme === "light" ? "#16161C" : "#F5F5F7";
@@ -558,7 +648,24 @@ function renderDashboard() {
   net.textContent = stats.total ? `${stats.net >= 0 ? "+" : ""}${fmtMoney(stats.net)}` : "—";
   net.classList.toggle("negative", stats.net < 0);
   drawEquity();
-  drawTilt();
+  animateTilt();
+}
+function animateTilt() {
+  cancelAnimationFrame(tiltFrame);
+  tiltFrame = 0;
+  const { score } = tiltScore(trades, settings);
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || score === 0) {
+    drawTilt();
+    return;
+  }
+  const started = performance.now();
+  const tick = (now) => {
+    const progress = Math.min(1, (now - started) / 450);
+    const eased = 1 - (1 - progress) ** 3;
+    drawTilt(score * eased);
+    tiltFrame = progress < 1 ? requestAnimationFrame(tick) : 0;
+  };
+  tiltFrame = requestAnimationFrame(tick);
 }
 
 /* Analytics */
@@ -620,10 +727,18 @@ function renderAnalytics() {
   $("a-streak-loss").textContent = streaks.worstLoss ? `${streaks.worstLoss}L` : "—";
   const drawdown = maxDrawdown();
   $("a-dd").textContent = drawdown > 0 ? `-${fmtMoney(drawdown)}` : "—";
+  const overall = computeStats(trades);
+  $("a-expectancy").textContent = overall.expectancy === null ? "—" : signed(overall.expectancy);
+  $("a-avgwin").textContent = overall.avgWin === null ? "—" : fmtMoney(overall.avgWin);
+  $("a-avgloss").textContent = overall.avgLoss === null ? "—" : `-${fmtMoney(overall.avgLoss)}`;
+  $("a-avgr").textContent = overall.avgR === null ? "—" : `${overall.avgR >= 0 ? "+" : ""}${fmtNum(overall.avgR, 2)}R`;
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   buildTable($("tbl-dow"), ["Day", "Trades", "Win rate", "Net P&L"], days.map((label, index) => {
-    const list = trades.filter((trade) => new Date(`${trade.date}T00:00:00`).getDay() === (index + 1) % 7);
+    const list = trades.filter((trade) => {
+      const [year, month, day] = trade.date.split("-").map(Number);
+      return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === (index + 1) % 7;
+    });
     const stats = computeStats(list);
     return stats.total ? [label, String(stats.total), pctCell(stats.winRate), netCell(stats.net)]
       : [label, { text: "—", cls: "dim" }, { text: "—", cls: "dim" }, { text: "—", cls: "dim" }];
@@ -711,7 +826,9 @@ function updateRiskGate() {
     target: $("r-target").value === "" ? 0 : Number($("r-target").value),
     contract: Number($("r-contract").value) || MARKETS[market].contract,
     quoteCurrency: market === "forex" ? $("r-quote").value.trim().toUpperCase() || "USD" : "USD",
-    conversionRate: market === "forex" ? Number($("r-conversion").value) : 1,
+    conversionRate: market !== "forex" || ($("r-quote").value.trim().toUpperCase() || "USD") === "USD"
+      ? 1
+      : $("r-conversion").value === "" ? "" : Number($("r-conversion").value),
     estimatedCosts: Number($("r-costs").value) || 0,
   });
   if (result.error) {
@@ -810,8 +927,21 @@ function focusableInModal() {
   return [...settingsModal.querySelectorAll("button, input, select, [tabindex]:not([tabindex='-1'])")]
     .filter((element) => !element.disabled && !element.hidden && element.offsetParent !== null);
 }
+function updateStorageInfo() {
+  let bytes = 0;
+  try {
+    for (const key of ["tradeforge.trades", "tradeforge.settings"]) {
+      bytes += (localStorage.getItem(key) || "").length * 2;
+    }
+  } catch { /* storage may be blocked */ }
+  const kb = bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : "0 KB";
+  $("storage-info").textContent =
+    `${trades.length} trade${trades.length === 1 ? "" : "s"} stored locally (about ${kb}). Export a JSON backup regularly; clearing site or app data removes local records.`;
+}
 function openSettings() {
   lastFocusedElement = document.activeElement;
+  settingsOriginalTheme = settings.theme;
+  updateStorageInfo();
   $("s-balance").value = settings.balance;
   $("s-risklimit").value = settings.riskLimit;
   $("s-theme").value = settings.theme;
@@ -826,6 +956,11 @@ function openSettings() {
 function closeSettings(force = false) {
   const current = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
   if (!force && !settingsModal.hidden && current !== settingsSnapshot && !confirm("You have unsaved settings changes. Go back and discard them?")) return;
+  if (!force && settingsOriginalTheme && settings.theme !== settingsOriginalTheme) {
+    // Theme preview is not a save: discarding settings restores the theme.
+    applyTheme(settingsOriginalTheme);
+  }
+  settingsOriginalTheme = null;
   settingsModal.classList.remove("open");
   settingsModal.hidden = true;
   document.body.classList.remove("modal-open");
@@ -838,9 +973,13 @@ function saveSettings() {
   if (!(riskLimit > 0) || riskLimit > Core.MAX_RISK_PCT) {
     return toast(`Risk limit must be greater than 0% and no more than ${Core.MAX_RISK_PCT}%.`, "error");
   }
+  const previousSettings = settings;
   settings = normalizeSettings({ balance, riskLimit, theme: $("s-theme").value });
   applyTheme(settings.theme);
-  persist();
+  if (!commitState(trades, previousSettings)) {
+    applyTheme(settings.theme);
+    return toast("Settings were not saved because storage is full or blocked.", "error");
+  }
   closeSettings(true);
   $("r-risk").value = settings.riskLimit;
   renderAll();
@@ -865,7 +1004,7 @@ function exportJSON() {
   toast("Backup exported — keep this file somewhere safe 📁");
 }
 function exportCSV() {
-  download(`tradeforge-trades-${todayStr()}.csv`, tradesToCsv(trades), "text/csv;charset=utf-8");
+  download(`tradeforge-trades-${todayStr()}.csv`, `\uFEFF${tradesToCsv(trades)}`, "text/csv;charset=utf-8");
   toast("CSV exported with spreadsheet-formula protection 📤");
 }
 async function importFile(file) {
@@ -878,6 +1017,9 @@ async function importFile(file) {
     let mode;
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
       const data = JSON.parse(text);
+      if (!Array.isArray(data) && data?.app && data.app !== "TradeForge") {
+        throw new Error("This JSON file is not a TradeForge backup.");
+      }
       const incoming = Array.isArray(data) ? data : data?.trades;
       if (!Array.isArray(incoming)) throw new Error("JSON backup does not contain a trades array.");
       importedSettings = !Array.isArray(data) && data?.settings ? normalizeSettings(data.settings) : null;
@@ -898,9 +1040,11 @@ async function importFile(file) {
     const skipped = result.rejected.length + result.duplicates;
     const detail = skipped ? ` ${skipped} invalid or duplicate row(s) will be skipped.` : "";
     const question = mode === "backup"
-      ? `Replace current journal with ${result.trades.length} imported trades?${detail}`
+      ? `Replace current journal${importedSettings ? " and settings" : ""} with ${result.trades.length} imported trades?${detail}`
       : `Append ${result.trades.length} imported trades to your journal?${detail}`;
     if (!confirm(question)) return;
+    const previousTrades = trades;
+    const previousSettings = settings;
     if (mode === "backup") {
       trades = chronological(result.trades).reverse();
       if (importedSettings) settings = importedSettings;
@@ -908,7 +1052,12 @@ async function importFile(file) {
       trades = chronological([...trades, ...result.trades]).reverse();
     }
     applyTheme(settings.theme);
-    persist();
+    if (!commitState(previousTrades, previousSettings)) {
+      applyTheme(settings.theme);
+      renderAll();
+      return toast("Import was not saved because storage is full or blocked. Your previous journal is unchanged.", "error");
+    }
+    journalLimit = JOURNAL_PAGE;
     renderAll();
     updateLiveCalc();
     updateRiskGate();
@@ -993,6 +1142,16 @@ tabButtons.forEach((button, index) => {
 });
 document.querySelectorAll("[data-back]").forEach((button) => button.addEventListener("click", goBack));
 $("menu-btn").addEventListener("click", () => menuOpen ? closeMenu(true) : openMenu());
+$("main-menu").addEventListener("keydown", (event) => {
+  const items = [...$("main-menu").querySelectorAll("button")];
+  const index = items.indexOf(document.activeElement);
+  let next = null;
+  if (event.key === "ArrowDown") next = items[(index + 1) % items.length];
+  else if (event.key === "ArrowUp") next = items[(index - 1 + items.length) % items.length];
+  else if (event.key === "Home") next = items[0];
+  else if (event.key === "End") next = items[items.length - 1];
+  if (next) { event.preventDefault(); next.focus(); }
+});
 document.querySelectorAll("[data-menu-view]").forEach((button) => {
   button.addEventListener("click", () => switchView(button.dataset.menuView, { focusPanel: true }));
 });
@@ -1011,8 +1170,10 @@ window.addEventListener("popstate", () => {
 });
 
 $("theme-btn").addEventListener("click", () => {
+  const previousSettings = settings;
+  settings = { ...settings };
   applyTheme(settings.theme === "light" ? "dark" : "light");
-  persist();
+  if (!commitState(trades, previousSettings)) applyTheme(settings.theme);
   scheduleRender("dashboard");
   toast(`${settings.theme === "light" ? "Light" : "Dark"} theme enabled.`);
 });
@@ -1034,9 +1195,11 @@ document.querySelectorAll("#r-direction .seg-btn").forEach((button) => {
 ["t-symbol", "t-entry", "t-stop", "t-target", "t-exit", "t-size", "t-contract", "t-quote", "t-conversion", "t-fees"]
   .forEach((id) => $(id).addEventListener("input", updateLiveCalc));
 $("trade-form").addEventListener("submit", submitTrade);
+$("risk-form").addEventListener("submit", (event) => { event.preventDefault(); updateRiskGate(); });
+$("list-more").addEventListener("click", () => { journalLimit += JOURNAL_PAGE; renderJournal(); });
 $("trade-cancel-edit").addEventListener("click", cancelEdit);
-["f-market", "f-result"].forEach((id) => $(id).addEventListener("change", () => scheduleRender("journal")));
-$("f-symbol").addEventListener("input", debounce(() => scheduleRender("journal"), 90));
+["f-market", "f-result"].forEach((id) => $(id).addEventListener("change", () => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }));
+$("f-symbol").addEventListener("input", debounce(() => { journalLimit = JOURNAL_PAGE; scheduleRender("journal"); }, 90));
 
 ["r-risk", "r-entry", "r-stop", "r-target", "r-contract", "r-quote", "r-conversion", "r-costs"]
   .forEach((id) => $(id).addEventListener("input", updateRiskGate));
@@ -1049,9 +1212,9 @@ $("r-market").addEventListener("change", () => {
 
 $("share-btn").addEventListener("click", shareWeekly);
 $("settings-btn").addEventListener("click", openSettings);
-$("settings-close").addEventListener("click", closeSettings);
-$("settings-back").addEventListener("click", closeSettings);
-$("settings-cancel").addEventListener("click", closeSettings);
+$("settings-close").addEventListener("click", () => closeSettings());
+$("settings-back").addEventListener("click", () => closeSettings());
+$("settings-cancel").addEventListener("click", () => closeSettings());
 $("settings-save").addEventListener("click", saveSettings);
 $("s-theme").addEventListener("change", (event) => applyTheme(event.target.value));
 settingsModal.addEventListener("click", (event) => {
@@ -1093,6 +1256,27 @@ window.addEventListener("resize", debounce(() => {
   if (currentView === "dashboard") scheduleRender("dashboard");
 }, 120));
 
+function hasUnsavedWork() {
+  if (!settingsModal.hidden) {
+    const current = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
+    if (current !== settingsSnapshot) return true;
+  }
+  if (editingId) return tradeFormSnapshot() !== editSnapshot;
+  return ["t-symbol", "t-entry", "t-stop", "t-target", "t-exit", "t-size", "t-notes", "t-setup"]
+    .some((id) => $(id).value.trim() !== "");
+}
+window.addEventListener("beforeunload", (event) => {
+  if (!hasUnsavedWork()) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+window.addEventListener("pagehide", () => {
+  clearTimeout(toastTimer);
+  cancelAnimationFrame(renderFrame);
+  cancelAnimationFrame(tiltFrame);
+  renderFrame = 0;
+  tiltFrame = 0;
+});
 function renderAll() {
   renderDashboard();
   renderAnalytics();

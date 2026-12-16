@@ -11,16 +11,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="TradeForge" />
   <title>TradeForge — Trading Journal & Risk Guard</title>
-  <link rel="icon" href="icon.svg" sizes="any" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon.svg" />
-  <link rel="icon" type="image/png" sizes="512x512" href="icon.svg" />
+  <link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" sizes="any" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
-  <main class="app" id="main-content">
+  <main class="app" id="main-content" tabindex="-1">
 
     <!-- ======= Header ======= -->
     <header class="header">
@@ -106,6 +107,10 @@
         <div class="stat-card"><span class="stat-value" id="a-streak-win">—</span><span class="stat-label">Best win streak</span></div>
         <div class="stat-card"><span class="stat-value" id="a-streak-loss">—</span><span class="stat-label">Worst loss streak</span></div>
         <div class="stat-card gold"><span class="stat-value" id="a-dd">—</span><span class="stat-label">Max drawdown</span></div>
+        <div class="stat-card"><span class="stat-value" id="a-expectancy">—</span><span class="stat-label">Expectancy / trade</span></div>
+        <div class="stat-card"><span class="stat-value" id="a-avgwin">—</span><span class="stat-label">Average win</span></div>
+        <div class="stat-card"><span class="stat-value" id="a-avgloss">—</span><span class="stat-label">Average loss</span></div>
+        <div class="stat-card"><span class="stat-value" id="a-avgr">—</span><span class="stat-label">Average R</span></div>
       </div>
 
       <div class="panel">
@@ -121,7 +126,7 @@
         <div class="table-scroll" tabindex="0" aria-label="Top symbols table"><table class="analytics-table" id="tbl-symbols"><caption>Top symbols</caption></table></div>
       </div>
       <div class="panel">
-        <h3 class="panel-title">Performance by setup — competitors charge for this, here it's free</h3>
+        <h3 class="panel-title">Performance by setup</h3>
         <div class="table-scroll" tabindex="0" aria-label="Performance by setup table"><table class="analytics-table" id="tbl-setups"><caption>Performance by setup</caption></table></div>
         <p class="list-empty" id="setups-empty">Tag trades with a setup name (e.g. "breakout") in the journal to unlock this table.</p>
       </div>
@@ -131,7 +136,7 @@
     <section class="view" id="view-journal" role="tabpanel" aria-labelledby="tab-journal" tabindex="0">
       <div class="view-toolbar"><button class="btn btn-ghost btn-small back-btn" type="button" data-back>← Back</button><span class="view-crumb">TradeForge / Journal</span></div>
       <form class="panel trade-form" id="trade-form" autocomplete="off">
-        <h3 class="panel-title">Log a trade — under 30 seconds</h3>
+        <h3 class="panel-title">Log a trade</h3>
         <div class="form-row">
           <label>Market
             <select id="t-market">
@@ -166,7 +171,7 @@
             <input type="text" id="t-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="t-fx-help" />
           </label>
           <label>USD per 1 quote unit
-            <input type="number" id="t-conversion" step="any" min="0" value="1" aria-describedby="t-fx-help" />
+            <input type="number" id="t-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="t-fx-help" />
           </label>
           <p class="field-help" id="t-fx-help">Example: for USD/JPY, enter the USD value of 1 JPY (about 1 ÷ USD/JPY rate).</p>
         </div>
@@ -217,8 +222,10 @@
           </select>
           <input type="search" id="f-symbol" placeholder="🔍 Symbol…" maxlength="16" aria-label="Filter by symbol" />
         </div>
+        <p class="list-count" id="list-count" aria-live="polite"></p>
         <ul class="trade-list" id="trade-list"></ul>
         <p class="list-empty" id="list-empty">No trades recorded yet.</p>
+        <button type="button" class="btn btn-ghost" id="list-more" hidden>Show more trades</button>
       </div>
     </section>
 
@@ -262,7 +269,7 @@
             <input type="text" id="r-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" />
           </label>
           <label>USD per 1 quote unit
-            <input type="number" id="r-conversion" step="any" min="0" value="1" aria-describedby="r-fx-help" />
+            <input type="number" id="r-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="r-fx-help" />
           </label>
           <p class="field-help" id="r-fx-help">Required for forex pairs whose quote currency is not USD. Example: USD/JPY uses about 1 ÷ the USD/JPY rate.</p>
         </div>
@@ -332,6 +339,7 @@
         </label>
       </div>
       <p class="hint-line" id="settings-help">The Risk Gate warns above this limit and caps risk at 10%. Journal data is stored locally in this browser/app profile; export a backup before clearing site or app data. Web, desktop, and Android storage are separate unless you export and import.</p>
+      <p class="hint-line" id="storage-info" aria-live="polite"></p>
       <h3 class="panel-title">Backup &amp; restore your data</h3>
       <div class="io-row">
         <button type="button" class="btn btn-ghost btn-tiny" id="export-json">⬇ Backup JSON</button>

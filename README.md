@@ -12,11 +12,12 @@ TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It
 ## Features
 
 - Dashboard with win rate, total R, profit factor, net profit and loss, and an equity curve
-- Analytics by market, setup, day of week, symbol, emotion, and mistake
-- Trade journal with filtering, editing, deletion, and undo
+- Analytics by market, setup, day of week, symbol, emotion, and mistake, with expectancy, average win/loss, average R, streaks, and maximum drawdown
+- Trade journal with filtering, editing, duplication, deletion with undo, and paged rendering for large journals
 - Risk Gate for crypto, forex, and stocks
 - Weekly Review using a Monday-to-today window
-- JSON backup and CSV import and export
+- JSON backup and CSV import and export, including semicolon-delimited CSV with comma decimal separators
+- Complete user guide in the app and in [GUIDE.md](GUIDE.md)
 - Dark and light themes
 - Clear menu, Back and Close controls, keyboard navigation, and browser history support
 - Smooth animated interface with reduced-motion support
@@ -33,7 +34,7 @@ For non-USD forex quote currencies, an explicit USD conversion rate is required.
 
 Journal data is stored locally in the current browser or application profile. Web, desktop, and Android storage are separate unless data is exported and imported. Export a backup before clearing site or application data.
 
-Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data. CSV export neutralizes spreadsheet formula injection.
+Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data, overflow-scale values are rejected, and rounding is symmetric for gains and losses. CSV export neutralizes spreadsheet formula injection in text while keeping negative numbers numeric. If local storage is full or blocked, the change is rolled back and reported instead of being claimed as saved. Unreadable stored data is preserved as a local backup copy before repair.
 
 ## Run locally
 
@@ -73,8 +74,11 @@ tradeforge/
 ├── tests/
 ├── desktop/
 ├── mobile/
+├── GUIDE.md
 ├── CHANGELOG.md
-└── docs/LESSONS_LEARNED.md
+└── docs/
+    ├── LESSONS_LEARNED.md
+    └── RESEARCH.md
 ```
 
 ## License

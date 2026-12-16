@@ -31,6 +31,14 @@
   const DEFAULT_SETTINGS = Object.freeze({ balance: 10000, riskLimit: 2, theme: "dark" });
   const MAX_RISK_PCT = 10;
   const MAX_IMPORT_TRADES = 20000;
+  // Generous sanity bounds: anything beyond these is corrupt or hostile data,
+  // and unbounded values overflow profit and loss to Infinity.
+  const MAX_PRICE = 1e12;
+  const MAX_SIZE = 1e12;
+  const MAX_CONTRACT = 1e9;
+  const MAX_FEES = 1e12;
+  const MAX_CONVERSION_RATE = 1e9;
+  const MAX_PNL = 1e15;
 
   const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const finite = (value) => {
@@ -39,9 +47,13 @@
     return Number.isFinite(number) ? number : NaN;
   };
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  // Round half away from zero so a loss and an equal gain round symmetrically.
   const round = (value, digits = 2) => {
+    if (!Number.isFinite(value)) return value;
     const factor = 10 ** digits;
-    return Math.round((value + Number.EPSILON) * factor) / factor;
+    const scaled = Math.abs(value) * factor;
+    const corrected = scaled + Math.max(Number.EPSILON, scaled * Number.EPSILON * 4);
+    return (Math.sign(value) * Math.round(corrected)) / factor;
   };
   const cleanText = (value, maxLength) =>
     String(value ?? "")
@@ -157,15 +169,15 @@
     const conversionRate =
       raw.conversionRate === "" || raw.conversionRate == null ? 1 : finite(raw.conversionRate);
 
-    if (!Number.isFinite(entry) || entry <= 0) return { error: "Entry must be greater than zero." };
-    if (!Number.isFinite(exit) || exit < 0) return { error: "Exit must be zero or greater." };
-    if (!Number.isFinite(size) || size <= 0) return { error: "Size must be greater than zero." };
-    if (!Number.isFinite(contractRaw) || contractRaw <= 0) return { error: "Contract must be greater than zero." };
-    if (!Number.isFinite(stop) || stop < 0) return { error: "Stop must be zero or greater." };
-    if (!Number.isFinite(target) || target < 0) return { error: "Target must be zero or greater." };
-    if (!Number.isFinite(fees) || fees < 0) return { error: "Fees must be zero or greater." };
-    if (!Number.isFinite(conversionRate) || conversionRate <= 0) {
-      return { error: "Conversion rate must be greater than zero." };
+    if (!Number.isFinite(entry) || entry <= 0 || entry > MAX_PRICE) return { error: "Entry must be greater than zero and within a supported range." };
+    if (!Number.isFinite(exit) || exit < 0 || exit > MAX_PRICE) return { error: "Exit must be zero or greater and within a supported range." };
+    if (!Number.isFinite(size) || size <= 0 || size > MAX_SIZE) return { error: "Size must be greater than zero and within a supported range." };
+    if (!Number.isFinite(contractRaw) || contractRaw <= 0 || contractRaw > MAX_CONTRACT) return { error: "Contract must be greater than zero and within a supported range." };
+    if (!Number.isFinite(stop) || stop < 0 || stop > MAX_PRICE) return { error: "Stop must be zero or greater and within a supported range." };
+    if (!Number.isFinite(target) || target < 0 || target > MAX_PRICE) return { error: "Target must be zero or greater and within a supported range." };
+    if (!Number.isFinite(fees) || fees < 0 || fees > MAX_FEES) return { error: "Fees must be zero or greater and within a supported range." };
+    if (!Number.isFinite(conversionRate) || conversionRate <= 0 || conversionRate > MAX_CONVERSION_RATE) {
+      return { error: "Conversion rate must be greater than zero and within a supported range." };
     }
     if (stop && stop === entry) return { error: "Stop cannot equal entry." };
     if (stop && direction === "long" && stop > entry) {
@@ -186,8 +198,11 @@
 
     const quoteCurrency = (cleanText(raw.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
     if (!/^[A-Z]{3}$/.test(quoteCurrency)) return { error: "Quote currency must be a three-letter code." };
-    if (market === "forex" && quoteCurrency !== "USD" && conversionRate === 1 && options.requireConversionRate) {
-      return { error: "A USD conversion rate is required for non-USD quote currency." };
+    if (
+      market === "forex" && quoteCurrency !== "USD" && options.requireConversionRate &&
+      (raw.conversionRate === "" || raw.conversionRate == null)
+    ) {
+      return { error: "Enter the USD value of one quote-currency unit for non-USD quote currency." };
     }
 
     const rawId = cleanText(raw.id, 64);
@@ -230,7 +245,12 @@
       balanceSnapshot,
       riskLimitSnapshot,
     };
-    trade.pnl = round(tradePnl(trade), 2);
+    const rawPnl = tradePnl(trade);
+    const rawRisk = tradeRiskAmount(trade);
+    if (!Number.isFinite(rawPnl) || Math.abs(rawPnl) > MAX_PNL || !Number.isFinite(rawRisk) || rawRisk > MAX_PNL) {
+      return { error: "Trade values are too large to calculate safely. Check entry, exit, size, contract, and conversion rate." };
+    }
+    trade.pnl = round(rawPnl, 2);
     const riskPct = tradeRiskPct(trade, settings);
     trade.riskPctSnapshot = riskPct === null ? null : round(riskPct, 4);
     return { trade };
@@ -283,7 +303,9 @@
       }
       let trade = result.trade;
       const fingerprint = tradeFingerprint(trade);
-      if (seenFingerprints.has(fingerprint)) {
+      // Imports deduplicate by default. Loading the stored journal must not:
+      // two identical trades can both be legitimate records.
+      if (options.dedupeFingerprints !== false && seenFingerprints.has(fingerprint)) {
         duplicates += 1;
         return;
       }
@@ -295,7 +317,7 @@
     return { trades, rejected, duplicates };
   }
 
-  function parseCsv(text) {
+  function parseCsv(text, delimiter = ",") {
     const source = String(text ?? "").replace(/^\uFEFF/, "");
     const rows = [];
     let row = [];
@@ -319,7 +341,7 @@
       }
       if (char === '"' && field === "") {
         quoted = true;
-      } else if (char === ",") {
+      } else if (char === delimiter) {
         row.push(field);
         field = "";
       } else if (char === "\n" || char === "\r") {
@@ -340,8 +362,12 @@
 
   function csvCell(value) {
     let text = value == null ? "" : String(value);
+    // Plain numbers (including negative profit and loss) are data, not
+    // formulas; neutralizing them would break spreadsheet sums.
+    const isPlainNumber = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text.trim());
     const firstMeaningful = text.replace(/^ +/, "").charAt(0);
-    const neutralized = /^[=+\-@\t\r\n|%＝＋－＠]/.test(firstMeaningful) || /^[\t\r\n]/.test(text);
+    const neutralized = !isPlainNumber &&
+      (/^[=+\-@\t\r\n|%＝＋－＠]/.test(firstMeaningful) || /^[\t\r\n]/.test(text));
     if (neutralized) text = `'${text}`;
     if (neutralized || /[",\r\n]/.test(text) || /^\s|\s$/.test(text)) {
       return `"${text.replace(/"/g, '""')}"`;
@@ -373,7 +399,11 @@
   }
 
   function parseCsvTrades(text, options = {}) {
-    const rows = parseCsv(text);
+    // European spreadsheet locales export semicolon-delimited CSV with comma
+    // decimal separators. Detect that from the header line.
+    const firstLine = String(text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] || "";
+    const semicolon = firstLine.includes(";") && !firstLine.includes(",");
+    const rows = parseCsv(text, semicolon ? ";" : ",");
     if (rows.length < 2) throw new Error("CSV must contain a header and at least one trade.");
     const headers = rows[0].map((header) => cleanText(header, 40).toLowerCase());
     const required = ["date", "market", "symbol", "direction", "entry", "exit", "size"];
@@ -391,6 +421,13 @@
       raw.balanceSnapshot = raw.balancesnapshot;
       raw.riskLimitSnapshot = raw.risklimitsnapshot;
       if (typeof raw.mistakes === "string") raw.mistakes = raw.mistakes.split("|").filter(Boolean);
+      if (semicolon) {
+        for (const key of ["entry", "stop", "target", "exit", "size", "contract", "conversionrate", "fees", "balancesnapshot", "risklimitsnapshot"]) {
+          if (typeof raw[key] === "string" && /^-?\d+,\d+$/.test(raw[key].trim())) {
+            raw[key] = raw[key].trim().replace(",", ".");
+          }
+        }
+      }
       // A leading apostrophe is our spreadsheet-neutralization marker.
       for (const key of ["symbol", "setup", "notes"]) {
         if (typeof raw[key] === "string" && raw[key].startsWith("'")) raw[key] = raw[key].slice(1);
@@ -424,34 +461,43 @@
     const quoteCurrency = (cleanText(input.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
 
     if (!MARKETS[market]) return { error: "Choose a supported market." };
-    if (!Number.isFinite(balance) || balance <= 0) return { error: "Account balance must be greater than zero." };
+    if (!Number.isFinite(balance) || balance <= 0 || balance > 1e12) return { error: "Account balance must be greater than zero and within a supported range." };
     if (!Number.isFinite(riskPct) || riskPct <= 0 || riskPct > MAX_RISK_PCT) {
       return { error: `Risk must be greater than 0% and no more than ${MAX_RISK_PCT}%.` };
     }
-    if (!Number.isFinite(entry) || entry <= 0) return { error: "Entry must be greater than zero." };
-    if (!Number.isFinite(stop) || stop <= 0) return { error: "Stop must be greater than zero." };
+    if (!Number.isFinite(entry) || entry <= 0 || entry > MAX_PRICE) return { error: "Entry must be greater than zero and within a supported range." };
+    if (!Number.isFinite(stop) || stop <= 0 || stop > MAX_PRICE) return { error: "Stop must be greater than zero and within a supported range." };
     if (entry === stop) return { error: "Stop cannot equal entry." };
     if (direction === "long" && stop > entry) return { error: "For a long trade, stop must be below entry." };
     if (direction === "short" && stop < entry) return { error: "For a short trade, stop must be above entry." };
-    if (!Number.isFinite(target) || target < 0) return { error: "Target must be zero or greater." };
+    if (!Number.isFinite(target) || target < 0 || target > MAX_PRICE) return { error: "Target must be zero or greater and within a supported range." };
     if (target && direction === "long" && target <= entry) return { error: "For a long trade, target must be above entry." };
     if (target && direction === "short" && target >= entry) return { error: "For a short trade, target must be below entry." };
-    if (!Number.isFinite(contract) || contract <= 0) return { error: "Contract size must be greater than zero." };
+    if (!Number.isFinite(contract) || contract <= 0 || contract > MAX_CONTRACT) return { error: "Contract size must be greater than zero and within a supported range." };
     if (!/^[A-Z]{3}$/.test(quoteCurrency)) return { error: "Quote currency must be a three-letter code." };
-    if (!Number.isFinite(conversionRate) || conversionRate <= 0) {
-      return { error: "USD conversion rate must be greater than zero." };
+    if (!Number.isFinite(conversionRate) || conversionRate <= 0 || conversionRate > MAX_CONVERSION_RATE) {
+      return { error: "USD conversion rate must be greater than zero and within a supported range." };
     }
-    if (market === "forex" && quoteCurrency !== "USD" && input.conversionRate == null) {
+    if (
+      market === "forex" && quoteCurrency !== "USD" &&
+      (input.conversionRate == null || input.conversionRate === "")
+    ) {
       return { error: "Enter the USD value of one quote-currency unit." };
     }
-    if (!Number.isFinite(estimatedCosts) || estimatedCosts < 0) {
-      return { error: "Estimated costs must be zero or greater." };
+    if (!Number.isFinite(estimatedCosts) || estimatedCosts < 0 || estimatedCosts > MAX_FEES) {
+      return { error: "Estimated costs must be zero or greater and within a supported range." };
     }
 
     const riskBudget = (balance * riskPct) / 100;
     if (estimatedCosts >= riskBudget) return { error: "Estimated costs consume the full risk budget." };
     const perUnitRisk = Math.abs(entry - stop) * contract * conversionRate;
+    if (!Number.isFinite(perUnitRisk) || perUnitRisk <= 0) {
+      return { error: "Stop distance is too small or too large to calculate safely." };
+    }
     const rawSize = (riskBudget - estimatedCosts) / perUnitRisk;
+    if (!Number.isFinite(rawSize) || rawSize > MAX_SIZE) {
+      return { error: "Calculated position size is outside the supported range. Check the stop distance and conversion rate." };
+    }
     let size;
     let sizeStep;
     if (market === "stocks") {
@@ -540,15 +586,25 @@
     const grossLoss = Math.abs(list.reduce((sum, trade) => sum + (trade.pnl < 0 ? trade.pnl : 0), 0));
     const net = list.reduce((sum, trade) => sum + trade.pnl, 0);
     const rs = list.map(tradeR).filter((value) => value !== null);
+    const losses = list.filter((trade) => trade.pnl < 0).length;
+    const breakeven = total - wins - losses;
     return {
       total,
       wins,
+      losses,
+      breakeven,
       winRate: total ? (wins / total) * 100 : null,
       grossProfit,
       grossLoss,
       profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : null,
       net,
+      expectancy: total ? net / total : null,
+      avgWin: wins ? grossProfit / wins : null,
+      avgLoss: losses ? grossLoss / losses : null,
+      largestWin: wins ? list.reduce((best, trade) => Math.max(best, trade.pnl), 0) : null,
+      largestLoss: losses ? list.reduce((worst, trade) => Math.min(worst, trade.pnl), 0) : null,
       totalR: rs.length ? rs.reduce((sum, value) => sum + value, 0) : null,
+      avgR: rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null,
     };
   }
 
@@ -582,5 +638,6 @@
     computeStats,
     isValidDateString,
     localDateString,
+    round,
   });
 });

@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v2/);
+  assert.match(sw, /tradeforge-v3/);
   assert.match(sw, /response\.ok/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -302,4 +302,126 @@ test("Android workflow separates debug testing from stable-signed releases", () 
   assert.match(workflow, /contents: write/);
   assert.match(workflow, /android\.permission\.INTERNET/);
   assert.doesNotMatch(workflow, /ARJ Forge|zero permissions|debug-signed.*release/i);
+});
+
+test("overflow-scale trades are rejected instead of producing Infinity PnL", () => {
+  for (const raw of [
+    { ...baseTrade, entry: 1, exit: 1e308, size: 1e308, stop: 0.5 },
+    { ...baseTrade, fees: 1e308 },
+    { ...baseTrade, contract: 1e308, size: 1e308 },
+    { ...baseTrade, entry: 1e12, exit: 1e12, size: 1e12, stop: 1 },
+  ]) assert.ok(Core.normalizeTrade(raw).error, JSON.stringify(raw));
+  assert.match(Core.calculateRisk({
+    balance: 1e308, riskPct: 1, market: "crypto", direction: "long", entry: 100, stop: 90,
+  }).error, /supported range/);
+});
+
+test("rounding is symmetric for gains and losses", () => {
+  assert.equal(Core.round(0.125, 2), 0.13);
+  assert.equal(Core.round(-0.125, 2), -0.13);
+  assert.equal(Core.round(2.675, 2), 2.68);
+  assert.equal(Core.round(-2.675, 2), -2.68);
+});
+
+test("CSV export keeps negative numbers numeric but neutralizes formula text", () => {
+  assert.equal(Core.csvCell(-123.45), "-123.45");
+  assert.equal(Core.csvCell("-123.45"), "-123.45");
+  assert.ok(Core.csvCell("-2+3").replace(/^"/, "").startsWith("'"));
+  const { trade } = Core.normalizeTrade({ ...baseTrade, exit: 80 });
+  assert.match(Core.tradesToCsv([trade]), /,-40,/);
+});
+
+test("stored-journal load preserves identical trades; imports still dedupe", () => {
+  const kept = Core.normalizeTrades([baseTrade, { ...baseTrade, id: "copy" }], { dedupeFingerprints: false });
+  assert.equal(kept.trades.length, 2);
+  const imported = Core.normalizeTrades([baseTrade, { ...baseTrade, id: "copy" }]);
+  assert.equal(imported.trades.length, 1);
+  assert.equal(imported.duplicates, 1);
+});
+
+test("semicolon CSV with comma decimals imports correctly", () => {
+  const csv = "date;market;symbol;direction;entry;stop;exit;size\n2026-12-14;crypto;BTCUSDT;long;100,5;90;110,5;2";
+  const result = Core.parseCsvTrades(csv);
+  assert.equal(result.trades.length, 1);
+  assert.equal(result.trades[0].pnl, 20);
+});
+
+test("Risk Gate requires an explicit non-USD conversion rate", () => {
+  const missing = Core.calculateRisk({
+    balance: 10000, riskPct: 1, market: "forex", direction: "short",
+    entry: 150, stop: 151, quoteCurrency: "JPY", conversionRate: "",
+  });
+  assert.match(missing.error, /USD value/);
+  const journalMissing = Core.normalizeTrade(
+    { ...baseTrade, market: "forex", symbol: "USDJPY", quoteCurrency: "JPY", conversionRate: "" },
+    { requireConversionRate: true }
+  );
+  assert.match(journalMissing.error, /USD value/);
+});
+
+test("statistics include expectancy, averages, and extremes", () => {
+  const { trades } = Core.normalizeTrades([
+    baseTrade,
+    { ...baseTrade, id: "t2", symbol: "ETHUSDT", exit: 80, notes: "loss" },
+    { ...baseTrade, id: "t3", symbol: "SOLUSDT", exit: 100, notes: "flat" },
+  ]);
+  const stats = Core.computeStats(trades);
+  assert.equal(stats.wins, 1);
+  assert.equal(stats.losses, 1);
+  assert.equal(stats.breakeven, 1);
+  assert.equal(stats.expectancy, 0);
+  assert.equal(stats.avgWin, 40);
+  assert.equal(stats.avgLoss, 40);
+  assert.equal(stats.largestWin, 40);
+  assert.equal(stats.largestLoss, -40);
+});
+
+test("manifest, head icons, service worker, and packages agree on real files", () => {
+  const manifest = JSON.parse(read("manifest.json"));
+  const html = read("index.html");
+  const sw = read("sw.js");
+  const desktopPackage = JSON.parse(read("desktop/package.json"));
+  const workflow = read(".github/workflows/android.yml");
+  const bySrc = new Map(manifest.icons.map((icon) => [icon.src, icon]));
+  assert.deepEqual(bySrc.get("icon-192.png"), { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" });
+  assert.equal(bySrc.get("icon-maskable-512.png").purpose, "maskable");
+  assert.equal(bySrc.get("icon.svg").type, "image/svg+xml");
+  assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon\.png"/);
+  assert.match(html, /rel="icon" type="image\/png" sizes="192x192" href="icon-192\.png"/);
+  for (const asset of ["guide.js", "icon.svg", "icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"]) {
+    assert.ok(sw.includes(`"${asset}"`), `service worker precaches ${asset}`);
+    assert.ok(desktopPackage.build.extraResources[0].filter.includes(asset), `desktop bundles ${asset}`);
+    assert.ok(workflow.includes(asset), `Android workflow copies ${asset}`);
+  }
+});
+
+test("guide is CSP-safe, complete, and synced with GUIDE.md", () => {
+  const guide = read("guide.js");
+  const guideMd = read("GUIDE.md");
+  const css = read("style.css");
+  assert.doesNotMatch(guide, /createElement\(['"]style['"]\)/);
+  assert.match(css, /\.arj-guide-panel/);
+  assert.match(guide, /aria-modal/);
+  for (const heading of ["## Getting started", "## Risk Gate", "## Import and export", "## Data safety", "## Troubleshooting", "## License"]) {
+    assert.ok(guideMd.includes(heading), heading);
+    assert.ok(guide.includes(heading), `in-app guide has ${heading}`);
+  }
+  assert.match(guideMd, /does not\s+provide financial advice/);
+});
+
+test("app guards storage failure, unsaved work, and large journals", () => {
+  const app = read("app.js");
+  const html = read("index.html");
+  assert.match(app, /function commitState/);
+  assert.match(app, /corrupt-backup/);
+  assert.match(app, /dedupeFingerprints: false/);
+  assert.match(app, /beforeunload/);
+  assert.match(app, /pagehide/);
+  assert.match(app, /journalLimit/);
+  assert.match(app, /duplicateTrade/);
+  assert.match(app, /risk-form.*preventDefault/s);
+  assert.match(html, /id="list-more"/);
+  assert.match(html, /id="a-expectancy"/);
+  assert.match(html, /id="storage-info"/);
+  assert.doesNotMatch(html, /id="[tr]-conversion"[^>]*value="1"/);
 });

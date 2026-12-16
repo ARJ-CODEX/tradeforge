@@ -884,3 +884,53 @@ body.modal-open { overflow: hidden; }
     transition-duration: .01ms !important;
   }
 }
+
+/* ---------- In-app guide (distinct TradeForge treatment) ---------- */
+.arj-guide-button {
+  position: fixed; right: 16px; bottom: 16px; z-index: 9998;
+  min-height: 44px; padding: 0 18px;
+  border: 1px solid var(--gold, #d4af37); border-radius: 10px;
+  background: #08080b; color: #f2c94c;
+  font: 700 15px system-ui, sans-serif; letter-spacing: .04em;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .55); cursor: pointer;
+  transition: transform .18s ease, background .18s ease;
+}
+.arj-guide-button:hover { transform: translateY(-2px); background: #160006; }
+.arj-guide-button:focus-visible { outline: 3px solid #f2c94c; outline-offset: 2px; }
+.arj-guide-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgb(0 0 0 / .8); display: grid; place-items: center; padding: 16px;
+}
+.arj-guide-panel {
+  width: min(760px, 100%); max-height: min(88dvh, 900px); overflow: auto;
+  background: #0b0b10; color: #f5f0df;
+  border: 1px solid #d4af37; border-radius: 20px; padding: 20px;
+  box-shadow: 0 24px 70px #000;
+  animation: arj-guide-in .2s cubic-bezier(.16, 1, .3, 1);
+}
+@keyframes arj-guide-in {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.arj-guide-head {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  position: sticky; top: -20px; background: #0b0b10; padding: 14px 0;
+}
+.arj-guide-head button {
+  min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid #d4af37; background: #160006; color: #f2c94c;
+  font-weight: 700; cursor: pointer;
+}
+.arj-guide-head button:focus-visible { outline: 3px solid #f2c94c; outline-offset: 2px; }
+.arj-guide-body { white-space: pre-wrap; line-height: 1.65; font: 16px system-ui, sans-serif; overflow-wrap: anywhere; }
+.list-count { color: var(--text-2); font-size: .85rem; font-weight: 700; margin: 0 0 8px; }
+#list-more { margin-top: 12px; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .arj-guide-button, .arj-guide-panel { transition: none; animation: none; }
+}
+
+/* Sticky tabs must stay opaque over scrolling panels; leave room for the
+   fixed Guide button so it never covers the last line of content. */
+.tabs { background: var(--surface-solid, #141419); }
+html[data-theme="light"] .tabs { background: #ffffff; }
+body { padding-bottom: 88px; }
