@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Supplementary verification fixes (2026-12-16)
+
+- Multi-tab delete-all resurrection fixed: a `storage` clear in another tab now syncs, and every commit compares stored bytes with what this tab last read or wrote. A stale tab's save after another tab changed or cleared the data is refused, the latest saved data is shown, and deleted trades are not brought back.
+- Blocked/full storage honesty: storage access is guarded so blocked storage warns instead of crashing startup; partial writes roll both storage keys back; success messages (including theme changes) are shown only after a verified save; activation removal reports failure instead of claiming removal.
+- Corrupt-record isolation: corrupt settings are preserved and reported instead of being silently overwritten with defaults; a repeat corruption gets its own timestamped preserved copy (the newest is downloadable); repair is persisted only after the original bytes are verifiably preserved; an oversized stored journal keeps its first supported records instead of being emptied.
+- Guide, menu, history, shortcuts, and focus: the guide traps focus including its links, its Escape and number keys no longer drive the app behind it, Tab closes the main menu, number shortcuts are inactive while the menu or guide is open, Back from a directly opened section link returns to the Dashboard instead of leaving the app, the brand link navigates in-app instead of reloading, and focus moves to the new section when the focused control's section is hidden.
+- Service worker (`tradeforge-v10`): the required shell installs even when binary icon files are missing from the deployment (icons cache opportunistically), only TradeForge's own caches are deleted, requests outside the worker's scope are untouched, only HTTP 200 responses are cached, and cache failures never break a successful response.
+- Small text and touch targets: the smallest labels and badges were raised to readable sizes and every button, including small settings/backup buttons, has at least a 44px touch target.
+- Android staging: required runtime assets (`core.js`, `guide.js`, `sw.js`, and the rest of the shell) are copied and verified, while binary icons are copied when present and skipped with a message when their upload is postponed; launcher-icon branding is skipped when `icon.png` is absent.
+
+- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+
+
+- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
 ### Second-opinion verification fixes (2026-12-16)
 
 - Fixed the live calculation inventing a total-loss result before Exit was entered: no result is shown without Exit, and empty/zero/negative exits are rejected in the journal, imports, and stored-data repair instead of being saved as a fabricated -100% trade.

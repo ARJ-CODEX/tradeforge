@@ -56,3 +56,21 @@
 - Packaging copy lists drift from runtime assets. Assert the staging list itself (Android `cp` line, desktop filter, service-worker precache) against one asset list in tests.
 - Rendering hidden views on every change (tables, lists, canvases) is the main jank source with large local datasets; mark views dirty and render on entry.
 - Loading states must clear in a `finally` path and be announced (`aria-busy`); under reduced motion the spinner stops but the state text remains.
+
+## Contributor credit policy
+
+- Verified bug reporters may opt in to public credit by chosen display name and GitHub profile.
+- Never publish contributor credit without both verification and explicit consent; anonymous and pseudonymous reporting must remain available.
+- Keep private data, secrets, and sensitive security details out of public reports and contributor entries.
+- Credit is recognition only and does not change A.R.J ownership, copyright, licensing, payment, or decision authority.
+
+## Supplementary verification lessons (2026-12-16)
+
+- A `storage` event listener is not multi-tab safety by itself: `clear()` fires with `event.key === null`, and a debounced sync leaves a race window. Guard every commit by comparing stored bytes with the last values this tab read or wrote, and refuse a stale save instead of clobbering or resurrecting deleted data.
+- Writing two storage keys is not atomic. If the second write fails, roll the first back in storage too, or the UI will report "not saved" for data a reload brings back. Show success only after the verified commit, including for theme changes.
+- Blocked storage throws on read, not only on write. Guard every storage access so the app loads with an honest warning instead of crashing during startup.
+- Preserving corrupt data only under one fixed key loses the second corruption. Give repeat corruptions timestamped copies, make the newest downloadable, and persist a repair only after preservation is verified. Corrupt settings deserve the same preservation as corrupt journal data.
+- A modal focus trap that only includes header buttons makes body links unreachable by keyboard; include links. Modal keys must stop propagation, or Escape and shortcuts also drive the app behind the dialog.
+- `history.length` cannot tell an in-app entry from a previous site. Tag app-created history entries and let Back fall back to the Dashboard on a direct deep link.
+- `cache.addAll()` makes one missing optional icon fail the whole offline install. Precache the required shell strictly and optional assets with `Promise.allSettled`; delete only your own cache prefix and stay inside the worker scope so sibling apps on the same origin are untouched.
+- Packaging staging must fail loudly for required runtime assets and tolerate postponed binary icons explicitly, in both the copy step and any icon-branding step.

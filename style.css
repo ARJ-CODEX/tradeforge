@@ -1134,3 +1134,16 @@ html { scroll-padding-bottom: 96px; }
 @media (prefers-reduced-motion: reduce) {
   .arj-guide-button { transition: none; }
 }
+
+/* ---------- Supplementary verification: readable text, touch targets ----------
+   No label below ~12.8px at the default root size and no button below a
+   44px touch target, including the small settings/backup buttons and
+   inline footer/guide links. */
+.panel-title, .form-row label, .chips-label, .settings-grid label,
+.tilt-chip, .dir-badge, .event-item .ev-date { font-size: .82rem; }
+.chip, .calc-pill, .btn-tiny { font-size: .85rem; }
+.market-chip { font-size: .78rem; }
+.btn { min-height: 44px; }
+.footer a, .hint-line a, .arj-guide-body a {
+  display: inline-block; padding-block: 10px; margin-block: -10px;
+}

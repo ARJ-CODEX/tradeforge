@@ -280,8 +280,8 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v8/);
-  assert.match(sw, /response\.ok/);
+  assert.match(sw, /tradeforge-v10/);
+  assert.match(sw, /response\.status !== 200/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
   assert.ok(manifest.shortcuts.length >= 3);
@@ -842,4 +842,79 @@ test("large-font and 320px layout contracts wrap instead of clipping", () => {
   assert.match(css, /\.pro-feature-item \{ flex-wrap: wrap; \}/);
   assert.match(css, /minmax\(min\(240px, 100%\), 1fr\)/);
   assert.match(css, /\.stat-label[^{]*\{ font-size: \.8rem; \}/);
+});
+
+test("multi-tab commits cannot clobber or resurrect deleted data", () => {
+  const app = read("app.js");
+  // Commit guard compares stored bytes with what this tab last read/wrote.
+  assert.match(app, /lastKnownRaw/);
+  assert.match(app, /return "conflict"/);
+  assert.match(app, /Data changed in another tab, so this change was not saved/);
+  // A clear()/delete-all in another tab (event.key === null) must sync.
+  assert.match(app, /event\.key !== null/);
+  // Partial writes roll both keys back; success toasts follow the commit.
+  assert.match(app, /Partial write: restore both keys/);
+  assert.ok(app.indexOf('commitState(previousTrades, null,') <
+    app.indexOf('toast(`Updated ${result.trade.symbol}'), "edit success toast after commit");
+});
+
+test("blocked storage degrades honestly instead of crashing or claiming saves", () => {
+  const app = read("app.js");
+  assert.match(app, /function safeGet/);
+  assert.match(app, /Browser storage is blocked, so changes cannot be saved/);
+  assert.match(app, /Theme was not saved because storage is full or blocked/);
+  assert.match(app, /Activation could not be removed because storage is blocked/);
+  // No unguarded localStorage reads outside the safe helpers/scan.
+  assert.doesNotMatch(app, /localStorage\.getItem\("tradeforge\./);
+});
+
+test("corrupt settings and repeat corruption are preserved, records isolated", () => {
+  const app = read("app.js");
+  assert.match(app, /tradeforge\.settings\.corrupt-backup/);
+  assert.match(app, /Stored settings were unreadable and were reset to defaults/);
+  // A newer corruption gets its own timestamped preserved copy.
+  assert.match(app, /\$\{key\}\.\$\{Date\.now\(\)\}/);
+  assert.match(app, /repairSafe/);
+  assert.match(app, /oversized/);
+});
+
+test("guide is modal for keys and focus; menu and history behave", () => {
+  const app = read("app.js");
+  const guide = read("guide.js");
+  assert.match(guide, /querySelectorAll\("button, a\[href\]"\)/);
+  assert.match(guide, /event\.stopPropagation\(\)/);
+  assert.match(app, /document\.querySelector\("\.arj-guide-backdrop"\)/);
+  assert.match(app, /if \(event\.key === "Tab"\) \{ closeMenu\(false\); return; \}/);
+  // Back distinguishes in-app entries from a direct deep link.
+  assert.match(app, /tfDepth/);
+  assert.match(app, /if \(historyDepth > 0\) history\.back\(\)/);
+  assert.doesNotMatch(app, /history\.length > 1/);
+});
+
+test("service worker tolerates missing binary icons and stays in scope", () => {
+  const sw = read("sw.js");
+  assert.match(sw, /tradeforge-v10/);
+  assert.match(sw, /CORE_ASSETS/);
+  assert.match(sw, /OPTIONAL_ASSETS/);
+  assert.match(sw, /Promise\.allSettled\(OPTIONAL_ASSETS/);
+  assert.doesNotMatch(sw, /cache\.addAll\(ASSETS\)/);
+  // Only this app's caches are deleted; sibling apps keep theirs.
+  assert.match(sw, /key\.startsWith\(CACHE_PREFIX\) && key !== CACHE/);
+  assert.match(sw, /url\.pathname\.startsWith\(scopePath\)/);
+  assert.match(sw, /response\.status !== 200/);
+});
+
+test("readable text and 44px touch targets, Android staging tolerance", () => {
+  const css = read("style.css");
+  assert.match(css, /\.market-chip \{ font-size: \.78rem; \}/);
+  assert.match(css, /\.btn \{ min-height: 44px; \}/);
+  assert.match(css, /\.panel-title, \.form-row label/);
+  const workflow = read(".github/workflows/android.yml");
+  // Required assets are verified after copying; binary icons are optional.
+  assert.match(workflow, /Missing staged runtime asset/);
+  assert.match(workflow, /Optional icon not present, skipping/);
+  for (const asset of ["core.js", "guide.js", "sw.js", "icon.png", "icon-192.png",
+    "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"]) {
+    assert.ok(workflow.includes(asset), `Android staging names ${asset}`);
+  }
 });

@@ -14,6 +14,29 @@ TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It
 
 On first run, the Dashboard shows three starting steps as buttons: set balance and risk limit, calculate position size, then log a trade. Only Symbol, Entry, Exit, and Size are required to record a trade.
 
+<!-- download-status:start -->
+## Download
+
+**Current version:** 1.2.0 (development version on `main`)
+
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases)
+
+Older GitHub Releases exist, but their assets may not match the current development version above. Check the release date, version, file names, checksums, and signing notes before installing.
+
+| Platform | Availability | Install |
+| --- | --- | --- |
+| Android | Build configured; release signing requires the owner keystore | Use only an APK attached to an official release above; allow installation from that source if Android asks. |
+| Windows | Portable desktop build configured; not published for this version | Download the official portable executable when published and run it; no installer is currently configured. |
+| Linux | No dedicated Linux package | Use the installable web/PWA build in a supported browser. |
+
+### Verify before installing
+
+- Download only from the official GitHub Releases page above.
+- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
+- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
+<!-- download-status:end -->
+
 ## Features
 
 - Dashboard with win rate, total R, profit factor, net profit and loss, and an equity curve
@@ -51,7 +74,7 @@ Pro would add record-keeping and reporting tools only. It does not provide tradi
 
 Journal data is stored locally in the current browser or application profile. Web, desktop, and Android storage are separate unless data is exported and imported. Export a backup before clearing site or application data.
 
-Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data, overflow-scale values are rejected, and rounding is symmetric for gains and losses. CSV export neutralizes spreadsheet formula injection in text while keeping negative numbers numeric. If local storage is full or blocked, the change is rolled back and reported instead of being claimed as saved. Unreadable stored data is preserved as a local backup copy before repair and can be downloaded from Settings. Exit prices must be greater than zero; an empty or zero exit is rejected and never recorded as a total loss. Saving in one browser tab updates other open tabs instead of letting a stale tab overwrite newer data.
+Imported and stored trades are validated and normalized. Profit and loss is recomputed instead of trusted from imported data, overflow-scale values are rejected, and rounding is symmetric for gains and losses. CSV export neutralizes spreadsheet formula injection in text while keeping negative numbers numeric. If local storage is full or blocked, the change is rolled back and reported instead of being claimed as saved. Unreadable stored data is preserved as a local backup copy before repair and can be downloaded from Settings. Exit prices must be greater than zero; an empty or zero exit is rejected and never recorded as a total loss. Saving in one browser tab updates other open tabs instead of letting a stale tab overwrite newer data; a stale tab's save after another tab changed or cleared the data is refused and the latest saved data is shown, so deleted trades are not brought back. Blocked storage shows a warning instead of preventing the app from loading, and partial writes are rolled back in storage. The service worker caches the app shell for offline use even if a binary icon file is missing, and it only manages TradeForge's own caches within its scope.
 
 ## Run locally
 
@@ -97,6 +120,14 @@ tradeforge/
     ├── LESSONS_LEARNED.md
     └── RESEARCH.md
 ```
+
+## Bug reports and contributor credit
+
+A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the contributor's chosen display name and GitHub profile may be listed in `CONTRIBUTORS.md` and linked from the README or guide.
+
+Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.
+
+Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See `CONTRIBUTING.md` for the reporting and opt-in process.
 
 ## License
 

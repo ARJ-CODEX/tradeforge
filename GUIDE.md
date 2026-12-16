@@ -7,6 +7,29 @@ provide financial advice and does not place trades.
 GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/tradeforge
 
+<!-- download-status:start -->
+## Download
+
+**Current version:** 1.2.0 (development version on `main`)
+
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases)
+
+Older GitHub Releases exist, but their assets may not match the current development version above. Check the release date, version, file names, checksums, and signing notes before installing.
+
+| Platform | Availability | Install |
+| --- | --- | --- |
+| Android | Build configured; release signing requires the owner keystore | Use only an APK attached to an official release above; allow installation from that source if Android asks. |
+| Windows | Portable desktop build configured; not published for this version | Download the official portable executable when published and run it; no installer is currently configured. |
+| Linux | No dedicated Linux package | Use the installable web/PWA build in a supported browser. |
+
+### Verify before installing
+
+- Download only from the official GitHub Releases page above.
+- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
+- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
+<!-- download-status:end -->
+
 ## Getting started
 
 On first run the Dashboard shows three starting steps as buttons. Statistics,
@@ -158,9 +181,11 @@ to the Journal until there is data to show.
 - Settings holds balance, risk limit, theme, local storage information, and
   backup controls. Changing the theme previews it; Cancel or Back discards
   unsaved settings, including the theme preview.
-- Use the tabs, the main menu (arrow keys work inside it), Back buttons, and
-  browser or Android back. Escape closes the menu, dialogs, and this guide.
-  Number keys 1-6 switch sections when you are not typing in a field.
+- Use the tabs, the main menu (arrow keys work inside it; Tab closes it),
+  Back buttons, and browser or Android back. Back from a directly opened
+  section link returns to the Dashboard instead of leaving the app. Escape
+  closes the menu, dialogs, and this guide. Number keys 1-6 switch sections
+  when you are not typing in a field and no menu or guide is open.
 - Closing or reloading with an unsaved trade draft, edit, or settings change
   asks for confirmation. Normal navigation does not ask, because drafts stay
   in place.
@@ -209,7 +234,9 @@ Open "Pro & Support" from the tabs or the main menu.
 - Data is stored locally in the current browser or app profile. Web, desktop,
   and Android storage are separate unless you export and import.
 - If storage is full or blocked, TradeForge reports the failure and rolls the
-  change back instead of claiming a save that a reload would lose.
+  change back instead of claiming a save that a reload would lose. A partial
+  write is rolled back in storage as well, and blocked storage shows a
+  warning instead of preventing the app from loading.
 - If stored data is unreadable, a backup copy is preserved under a separate
   local key before anything is repaired. Download it from the message shown
   or from Settings ("Download preserved unreadable-data copy"), then import
@@ -217,15 +244,19 @@ Open "Pro & Support" from the tabs or the main menu.
   stored, so it may be repairable by hand.
 - If TradeForge is open in two tabs of the same browser, saving in one tab
   updates the other tab to the latest saved data instead of letting a stale
-  tab overwrite it. Unsaved form drafts in the other tab are kept.
+  tab overwrite it. Unsaved form drafts in the other tab are kept. If a stale
+  tab tries to save after another tab changed or cleared the data, that save
+  is refused and the latest saved data is shown, so deleted trades are not
+  brought back.
 - Export backups regularly, especially before clearing site or app data,
   switching devices, or reinstalling. There is no account or cloud copy.
 
 ## Offline and platforms
 
 - After the first successful load in a secure context (HTTPS or localhost),
-  the web app shell, guide, and icons are cached for offline use. Updates are
-  offered with a reload prompt.
+  the web app shell and guide are cached for offline use; icons are cached
+  when present, and a missing icon file does not prevent offline use.
+  Updates are offered with a reload prompt.
 - The desktop and Android packages bundle the same web app, guide, and icons.
   Android release builds require the owner's stable signing keystore; debug
   builds are for testing only and are not a stable upgrade channel.
@@ -249,6 +280,14 @@ Open "Pro & Support" from the tabs or the main menu.
   was rolled back, so re-enter it after fixing storage.
 - The guide or icons do not load offline: reconnect once so the current app
   shell can finish caching, then reload.
+
+## Bug reports and contributor credit
+
+A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the contributor's chosen display name and GitHub profile may be listed in `CONTRIBUTORS.md` and linked from the README or guide.
+
+Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.
+
+Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See `CONTRIBUTING.md` for the reporting and opt-in process.
 
 ## License
 

@@ -46,16 +46,32 @@ const $ = (id) => document.getElementById(id);
 const settingsModal = $("settings-modal");
 const toastEl = $("toast");
 
+/* Storage access can throw (blocked cookies/site data, private mode,
+   quota). Every read/write goes through these helpers so a blocked store
+   degrades to an honest warning instead of crashing init or claiming a
+   save that a reload would lose. */
+let storageBlocked = false;
+function safeGet(key) {
+  try { return { ok: true, value: localStorage.getItem(key) }; }
+  catch { storageBlocked = true; return { ok: false, value: null }; }
+}
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch { return false; }
+}
+function safeRemove(key) {
+  try { localStorage.removeItem(key); return true; }
+  catch { return false; }
+}
 function loadJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch { return fallback; }
+  const raw = safeGet(key).value;
+  try { return raw ? JSON.parse(raw) : fallback; }
+  catch { return fallback; }
 }
-function saveJSON(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-  catch { toast("Storage is full or blocked. Export a backup now.", "error"); return false; }
-}
+/* Raw values this tab last read or wrote. A commit whose stored values no
+   longer match them was overtaken by another tab (or a clear/delete-all);
+   writing anyway would clobber newer data or resurrect deleted trades. */
+const lastKnownRaw = { trades: undefined, settings: undefined };
 function uid() {
   return window.crypto?.randomUUID
     ? `tf-${window.crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`
@@ -96,55 +112,153 @@ function toast(message, kind = "success", action = null) {
 function hideToast() { toastEl.classList.remove("show"); }
 
 function persist() {
-  return saveJSON("tradeforge.trades", trades) && saveJSON("tradeforge.settings", settings);
+  // Returns true, false (write failed; storage rolled back), or
+  // "conflict" (another tab changed the data first; nothing written).
+  const next = {
+    trades: JSON.stringify(trades),
+    settings: JSON.stringify(settings),
+  };
+  const current = {
+    trades: safeGet("tradeforge.trades"),
+    settings: safeGet("tradeforge.settings"),
+  };
+  for (const key of ["trades", "settings"]) {
+    if (current[key].ok && lastKnownRaw[key] !== undefined &&
+        current[key].value !== lastKnownRaw[key] && current[key].value !== next[key]) {
+      return "conflict";
+    }
+  }
+  const before = { trades: current.trades.value, settings: current.settings.value };
+  const wroteTrades = safeSet("tradeforge.trades", next.trades);
+  const wroteSettings = wroteTrades && safeSet("tradeforge.settings", next.settings);
+  if (wroteTrades && wroteSettings) {
+    lastKnownRaw.trades = next.trades;
+    lastKnownRaw.settings = next.settings;
+    return true;
+  }
+  // Partial write: restore both keys so storage never holds a change the
+  // UI reports as unsaved (or vice versa).
+  for (const key of ["trades", "settings"]) {
+    const storageKey = `tradeforge.${key}`;
+    if (before[key] === null) safeRemove(storageKey);
+    else safeSet(storageKey, before[key]);
+    lastKnownRaw[key] = before[key];
+  }
+  return false;
 }
 
 function preserveRawBackup(key, raw) {
-  // Keep the first unmodified copy so repair never silently destroys data.
-  try {
-    if (raw && !localStorage.getItem(key)) localStorage.setItem(key, raw);
-  } catch { /* backup is best-effort when storage itself is failing */ }
+  // Preserve the exact bytes before any repair. A newer corruption gets
+  // its own timestamped copy instead of being dropped because an older
+  // preserved copy exists; the newest copy is the downloadable one.
+  // Returns true only when this exact raw value is stored.
+  if (!raw) return false;
+  const existing = safeGet(key);
+  if (existing.ok && existing.value === raw) return true;
+  if (existing.ok && existing.value === null) return safeSet(key, raw) && safeGet(key).value === raw;
+  const stamped = `${key}.${Date.now()}`;
+  return safeSet(stamped, raw) && safeGet(stamped).value === raw;
 }
 function loadState() {
   entitlement = normalizeEntitlement(loadJSON("tradeforge.entitlement", null));
-  const hadSettings = Boolean(localStorage.getItem("tradeforge.settings"));
-  settings = normalizeSettings(loadJSON("tradeforge.settings", {}));
-  if (!hadSettings) settings.theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  let rawTrades = null;
+  const rawSettings = safeGet("tradeforge.settings").value;
+  let parsedSettings = {};
+  let settingsCorrupt = false;
+  if (rawSettings) {
+    try {
+      parsedSettings = JSON.parse(rawSettings);
+      if (!parsedSettings || typeof parsedSettings !== "object" || Array.isArray(parsedSettings)) settingsCorrupt = true;
+    } catch { settingsCorrupt = true; }
+  }
+  let settingsPreserved = true;
+  if (settingsCorrupt) {
+    settingsPreserved = preserveRawBackup("tradeforge.settings.corrupt-backup", rawSettings);
+    parsedSettings = {};
+  }
+  settings = normalizeSettings(parsedSettings);
+  if (!rawSettings) settings.theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  const rawTrades = safeGet("tradeforge.trades").value;
   let stored = [];
   let corrupt = false;
   try {
-    rawTrades = localStorage.getItem("tradeforge.trades");
     stored = rawTrades ? JSON.parse(rawTrades) : [];
     if (!Array.isArray(stored)) corrupt = true;
   } catch { corrupt = true; }
+  let tradesPreserved = true;
   if (corrupt) {
-    preserveRawBackup("tradeforge.trades.corrupt-backup", rawTrades);
+    tradesPreserved = preserveRawBackup("tradeforge.trades.corrupt-backup", rawTrades);
     stored = [];
   }
   // Stored trades keep their own snapshots (or none for legacy records) and
   // identical trades are preserved; only invalid rows are skipped, with the
-  // original preserved first.
-  const normalized = normalizeTrades(stored, { settings, dedupeFingerprints: false });
+  // original preserved first. An oversized journal keeps its first
+  // supported records in memory instead of being emptied.
+  const oversized = stored.length > Core.MAX_IMPORT_TRADES;
+  const normalized = normalizeTrades(oversized ? stored.slice(0, Core.MAX_IMPORT_TRADES) : stored,
+    { settings, dedupeFingerprints: false });
   trades = normalized.trades;
-  if (normalized.rejected.length) preserveRawBackup("tradeforge.trades.pre-repair-backup", rawTrades);
-  if (!corrupt && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
+  if (normalized.rejected.length || oversized) {
+    tradesPreserved = preserveRawBackup("tradeforge.trades.pre-repair-backup", rawTrades) && tradesPreserved;
+  }
+  lastKnownRaw.trades = rawTrades;
+  lastKnownRaw.settings = rawSettings;
+  // Repair-persist only when nothing unrecoverable would be overwritten:
+  // corrupt/oversized originals stay in place until the user acts, and a
+  // repair that skipped rows is written only after the original bytes
+  // were verifiably preserved.
+  const repairSafe = !corrupt && !oversized && !settingsCorrupt &&
+    (!normalized.rejected.length || tradesPreserved);
+  if (repairSafe && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
+  const warn = (message) => setTimeout(() => toast(message, "error",
+    { label: "Download preserved copy", run: downloadPreservedBackup }), 400);
   if (corrupt) {
-    setTimeout(() => toast("Stored journal data was unreadable. A preserved copy can be downloaded from Settings; import a backup to restore.", "error",
-      { label: "Download preserved copy", run: downloadPreservedBackup }), 400);
+    warn(tradesPreserved
+      ? "Stored journal data was unreadable. A preserved copy can be downloaded from Settings; import a backup to restore."
+      : "Stored journal data was unreadable and could not be preserved because storage is full or blocked. Import a backup to restore.");
+  } else if (oversized) {
+    warn(`Stored journal has more than ${Core.MAX_IMPORT_TRADES} trades. The first ${Core.MAX_IMPORT_TRADES} are shown and the original data was preserved; export a backup before saving changes.`);
   } else if (normalized.rejected.length) {
-    setTimeout(() => toast(`${normalized.rejected.length} invalid stored trade(s) were skipped. The original data was preserved and can be downloaded from Settings.`, "error",
-      { label: "Download preserved copy", run: downloadPreservedBackup }), 400);
+    warn((tradesPreserved
+      ? `${normalized.rejected.length} invalid stored trade(s) were skipped. The original data was preserved and can be downloaded from Settings.`
+      : `${normalized.rejected.length} invalid stored trade(s) were skipped, but the original could not be preserved because storage is full or blocked.`) +
+      (settingsCorrupt ? " Stored settings were also unreadable and were reset to defaults." : ""));
+  } else if (settingsCorrupt) {
+    warn(settingsPreserved
+      ? "Stored settings were unreadable and were reset to defaults. The original settings copy can be downloaded from Settings; your journal is unchanged."
+      : "Stored settings were unreadable and were reset to defaults; your journal is unchanged.");
+  } else if (storageBlocked) {
+    setTimeout(() => toast("Browser storage is blocked, so changes cannot be saved on this device. Export a backup after entering data.", "error"), 400);
   }
 }
-function commitState(previousTrades, previousSettings) {
+function commitState(previousTrades, previousSettings, failureMessage) {
   // Returns true only when the new state is actually stored. On failure the
   // in-memory state rolls back so the UI never claims a save that a reload
-  // would lose.
-  if (persist()) return true;
+  // would lose. On a multi-tab conflict the latest saved data is loaded
+  // instead of clobbering it or resurrecting deleted trades.
+  const result = persist();
+  if (result === true) return true;
   trades = previousTrades;
   if (previousSettings) settings = previousSettings;
+  if (result === "conflict") {
+    syncFromStorage();
+    toast("Data changed in another tab, so this change was not saved. The latest saved data is shown; review it and try again. Unsaved form drafts here were kept.", "error");
+  } else if (failureMessage) {
+    toast(failureMessage, "error");
+  }
   return false;
+}
+function syncFromStorage() {
+  loadState();
+  if (editingId && !trades.some((trade) => trade.id === editingId)) {
+    editingId = null;
+    $("trade-submit").textContent = "⚡ Log Trade";
+    $("trade-cancel-edit").hidden = true;
+  }
+  if (settingsModal.hidden) applyTheme(settings.theme);
+  renderAll();
+  updateLiveCalc();
+  updateRiskGate();
+  refreshPreservedBackupButton();
 }
 
 function applyTheme(theme = settings.theme) {
@@ -159,9 +273,15 @@ function applyTheme(theme = settings.theme) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#F4F4F6" : "#0A0A0C");
 }
 
-/* Navigation: tabs, menu, hash history, and explicit Back controls. */
+/* Navigation: tabs, menu, hash history, and explicit Back controls.
+   History entries created by the app carry tfDepth, so Back can tell an
+   in-app entry from a direct deep link (where history.back() would leave
+   the app for whatever page came before). */
+let historyDepth = 0;
 function switchView(name, options = {}) {
   if (!VIEWS.includes(name)) name = "dashboard";
+  const focusWasInHiddenView = document.activeElement?.closest?.(".view") &&
+    document.activeElement.closest(".view").id !== `view-${name}`;
   currentView = name;
   document.querySelectorAll(".tab-btn").forEach((button) => {
     const active = button.dataset.view === name;
@@ -174,17 +294,24 @@ function switchView(name, options = {}) {
     view.classList.toggle("active", active);
     view.hidden = !active;
   });
-  if (!options.fromHash && location.hash !== `#${name}`) history.pushState({ view: name }, "", `#${name}`);
+  if (!options.fromHash && location.hash !== `#${name}`) {
+    if (options.replace) {
+      history.replaceState({ view: name, tfDepth: historyDepth }, "", `#${name}`);
+    } else {
+      historyDepth += 1;
+      history.pushState({ view: name, tfDepth: historyDepth }, "", `#${name}`);
+    }
+  }
   closeMenu(false);
   scheduleRender(name);
-  if (options.focusPanel) $(`view-${name}`).focus({ preventScroll: true });
+  if (options.focusPanel || focusWasInHiddenView) $(`view-${name}`).focus({ preventScroll: true });
 }
 function goBack() {
   if (!settingsModal.hidden && !settingsModal.classList.contains("closing")) return closeSettings();
   if (menuOpen) return closeMenu(true);
   if (editingId) return cancelEdit();
-  if (history.length > 1 && location.hash && location.hash !== "#dashboard") history.back();
-  else if (currentView !== "dashboard") switchView("dashboard");
+  if (historyDepth > 0) history.back();
+  else if (currentView !== "dashboard") switchView("dashboard", { replace: true });
 }
 function openMenu() {
   menuOpen = true;
@@ -379,17 +506,21 @@ function submitTrade(event) {
   const previousTrades = [...trades];
   if (existing) {
     trades = trades.map((trade) => trade.id === existing.id ? result.trade : trade);
+  } else {
+    trades = [result.trade, ...trades];
+  }
+  if (!commitState(previousTrades, null,
+    "Trade was not saved because storage is full or blocked. Export a backup, then try again.")) {
+    renderAll();
+    return;
+  }
+  if (existing) {
     editingId = null;
     $("trade-submit").textContent = "⚡ Log Trade";
     $("trade-cancel-edit").hidden = true;
     toast(`Updated ${result.trade.symbol} ✓`);
   } else {
-    trades.unshift(result.trade);
     toast(`Logged ${result.trade.symbol} — ${result.trade.pnl >= 0 ? "+" : ""}${fmtMoney(result.trade.pnl)} ${result.trade.pnl >= 0 ? "✅" : "❌"}`);
-  }
-  if (!commitState(previousTrades)) {
-    renderAll();
-    return toast("Trade was not saved because storage is full or blocked. Export a backup, then try again.", "error");
   }
   renderAll();
   clearVolatileFields();
@@ -447,9 +578,9 @@ function duplicateTrade(trade) {
   const previousTrades = trades;
   const copy = { ...trade, id: uid(), mistakes: [...(trade.mistakes || [])] };
   trades = [copy, ...trades];
-  if (!commitState(previousTrades)) {
+  if (!commitState(previousTrades, null, "Duplicate was not saved because storage is full or blocked.")) {
     renderAll();
-    return toast("Duplicate was not saved because storage is full or blocked.", "error");
+    return;
   }
   renderAll();
   toast(`Duplicated ${trade.symbol}. Edit the copy if details differ.`);
@@ -460,9 +591,9 @@ function deleteTrade(id) {
   const previousTrades = trades;
   const removed = trades[index];
   trades = trades.filter((trade) => trade.id !== id);
-  if (!commitState(previousTrades)) {
+  if (!commitState(previousTrades, null, "Delete was not saved because storage is full or blocked.")) {
     renderAll();
-    return toast("Delete was not saved because storage is full or blocked.", "error");
+    return;
   }
   lastDeleted = { trade: removed, index };
   renderAll();
@@ -474,9 +605,8 @@ function deleteTrade(id) {
       const restored = [...trades];
       restored.splice(Math.min(lastDeleted.index, restored.length), 0, lastDeleted.trade);
       trades = restored;
-      if (!commitState(beforeUndo)) {
+      if (!commitState(beforeUndo, null, "Undo was not saved because storage is full or blocked.")) {
         renderAll();
-        toast("Undo was not saved because storage is full or blocked.", "error");
         return;
       }
       lastDeleted = null;
@@ -1016,11 +1146,9 @@ function focusableInModal() {
 }
 function updateStorageInfo() {
   let bytes = 0;
-  try {
-    for (const key of ["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"]) {
-      bytes += (localStorage.getItem(key) || "").length * 2;
-    }
-  } catch { /* storage may be blocked */ }
+  for (const key of ["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"]) {
+    bytes += (safeGet(key).value || "").length * 2;
+  }
   const kb = bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : "0 KB";
   $("storage-info").textContent =
     `${trades.length} trade${trades.length === 1 ? "" : "s"} stored locally (about ${kb}). Export a JSON backup regularly; clearing site or app data removes local records.`;
@@ -1078,9 +1206,9 @@ function saveSettings() {
   const previousSettings = settings;
   settings = normalizeSettings({ balance, riskLimit, theme: $("s-theme").value });
   applyTheme(settings.theme);
-  if (!commitState(trades, previousSettings)) {
+  if (!commitState(trades, previousSettings, "Settings were not saved because storage is full or blocked.")) {
     applyTheme(settings.theme);
-    return toast("Settings were not saved because storage is full or blocked.", "error");
+    return;
   }
   closeSettings(true);
   $("r-risk").value = settings.riskLimit;
@@ -1104,15 +1232,26 @@ function download(filename, text, type) {
    contains invalid rows, the original bytes are kept under a separate key
    (see loadState). They must be downloadable from the UI, not stranded in
    local storage where only developer tools could reach them. */
-const PRESERVED_BACKUP_KEYS = ["tradeforge.trades.corrupt-backup", "tradeforge.trades.pre-repair-backup"];
+const PRESERVED_BACKUP_KEYS = [
+  "tradeforge.trades.corrupt-backup",
+  "tradeforge.trades.pre-repair-backup",
+  "tradeforge.settings.corrupt-backup",
+];
 function preservedBackupRaw() {
-  for (const key of PRESERVED_BACKUP_KEYS) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) return { key, raw };
-    } catch { /* storage blocked */ }
-  }
-  return null;
+  // Newest preserved copy wins: timestamped keys sort after their base key.
+  let best = null;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !PRESERVED_BACKUP_KEYS.some((base) => key === base || key.startsWith(`${base}.`))) continue;
+      const stamp = Number(key.split(".").pop()) || 0;
+      if (!best || stamp >= best.stamp) {
+        const raw = safeGet(key).value;
+        if (raw) best = { key, raw, stamp };
+      }
+    }
+  } catch { /* storage blocked */ }
+  return best;
 }
 function refreshPreservedBackupButton() {
   const button = $("download-preserved-backup");
@@ -1133,22 +1272,17 @@ function downloadPreservedBackup() {
    saved state (form drafts in this tab are left untouched) and re-render. */
 let storageSyncTimer = 0;
 window.addEventListener("storage", (event) => {
-  if (!["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"].includes(event.key)) return;
-  if (event.key === "tradeforge.trades" && event.newValue === JSON.stringify(trades)) return;
-  if (event.key === "tradeforge.settings" && event.newValue === JSON.stringify(settings)) return;
+  // event.key is null when another tab clears all storage (delete-all);
+  // that must sync too, or this stale tab would resurrect everything on
+  // its next save. The commit guard in persist() covers the race window
+  // before this debounced sync runs.
+  if (event.key !== null &&
+      !["tradeforge.trades", "tradeforge.settings", "tradeforge.entitlement"].includes(event.key)) return;
+  if (event.key === "tradeforge.trades" && event.newValue === lastKnownRaw.trades) return;
+  if (event.key === "tradeforge.settings" && event.newValue === lastKnownRaw.settings) return;
   clearTimeout(storageSyncTimer);
   storageSyncTimer = setTimeout(() => {
-    loadState();
-    if (editingId && !trades.some((trade) => trade.id === editingId)) {
-      editingId = null;
-      $("trade-submit").textContent = "⚡ Log Trade";
-      $("trade-cancel-edit").hidden = true;
-    }
-    if (settingsModal.hidden) applyTheme(settings.theme);
-    renderAll();
-    updateLiveCalc();
-    updateRiskGate();
-    refreshPreservedBackupButton();
+    syncFromStorage();
     toast("Updated in another tab — showing the latest saved data. Unsaved form drafts here were kept.");
   }, 120);
 });
@@ -1211,10 +1345,11 @@ async function importFile(file) {
       trades = chronological([...trades, ...result.trades]).reverse();
     }
     applyTheme(settings.theme);
-    if (!commitState(previousTrades, previousSettings)) {
+    if (!commitState(previousTrades, previousSettings,
+      "Import was not saved because storage is full or blocked. Your previous journal is unchanged.")) {
       applyTheme(settings.theme);
       renderAll();
-      return toast("Import was not saved because storage is full or blocked. Your previous journal is unchanged.", "error");
+      return;
     }
     journalLimit = JOURNAL_PAGE;
     renderAll();
@@ -1358,8 +1493,11 @@ function submitLicense(event) {
 }
 function removeEntitlement() {
   if (!confirm("Remove the Pro activation stored on this device? Your journal data is not affected.")) return;
+  if (!safeRemove("tradeforge.entitlement") && safeGet("tradeforge.entitlement").value) {
+    setLicenseStatus("Activation could not be removed because storage is blocked. It is still stored on this device.", "error");
+    return;
+  }
   entitlement = { ...FREE_ENTITLEMENT };
-  try { localStorage.removeItem("tradeforge.entitlement"); } catch { /* storage may be blocked */ }
   setLicenseStatus("Activation removed from this device. You are on the free plan.", "info");
   renderPro();
 }
@@ -1383,6 +1521,9 @@ tabButtons.forEach((button, index) => {
 document.querySelectorAll("[data-back]").forEach((button) => button.addEventListener("click", goBack));
 $("menu-btn").addEventListener("click", () => menuOpen ? closeMenu(true) : openMenu());
 $("main-menu").addEventListener("keydown", (event) => {
+  // Tab leaves the menu: close it instead of leaving an expanded menu
+  // open behind focus elsewhere. Focus moves on naturally.
+  if (event.key === "Tab") { closeMenu(false); return; }
   const items = [...$("main-menu").querySelectorAll("button")];
   const index = items.indexOf(document.activeElement);
   let next = null;
@@ -1400,20 +1541,29 @@ $("menu-back").addEventListener("click", goBack);
 document.addEventListener("click", (event) => {
   if (menuOpen && !event.target.closest(".menu-wrap")) closeMenu(false);
 });
-window.addEventListener("hashchange", () => {
+function syncViewFromHistory() {
+  historyDepth = Number(history.state?.tfDepth) || 0;
   const view = location.hash.replace("#", "") || "dashboard";
   if (VIEWS.includes(view) && view !== currentView) switchView(view, { fromHash: true });
-});
-window.addEventListener("popstate", () => {
-  const view = location.hash.replace("#", "") || "dashboard";
-  if (VIEWS.includes(view) && view !== currentView) switchView(view, { fromHash: true });
+}
+window.addEventListener("hashchange", syncViewFromHistory);
+window.addEventListener("popstate", syncViewFromHistory);
+document.querySelector(".brand")?.addEventListener("click", (event) => {
+  // Home is an in-app navigation, not a reload that could drop a draft.
+  event.preventDefault();
+  switchView("dashboard", { focusPanel: true });
 });
 
 $("theme-btn").addEventListener("click", () => {
   const previousSettings = settings;
   settings = { ...settings };
   applyTheme(settings.theme === "light" ? "dark" : "light");
-  if (!commitState(trades, previousSettings)) applyTheme(settings.theme);
+  if (!commitState(trades, previousSettings,
+    "Theme was not saved because storage is full or blocked.")) {
+    applyTheme(settings.theme);
+    scheduleRender("dashboard");
+    return;
+  }
   scheduleRender("dashboard");
   toast(`${settings.theme === "light" ? "Light" : "Dark"} theme enabled.`);
 });
@@ -1496,6 +1646,8 @@ document.addEventListener("keydown", (event) => {
     if (editingId) { event.preventDefault(); cancelEdit(); return; }
   }
   if ((!settingsModal.hidden && !settingsModal.classList.contains("closing")) || event.metaKey || event.ctrlKey || event.altKey) return;
+  // Number shortcuts never act behind the guide dialog or an open menu.
+  if (menuOpen || event.repeat || document.querySelector(".arj-guide-backdrop")) return;
   const target = event.target;
   if (target.matches?.("input, select, textarea, [contenteditable='true']")) return;
   const index = ["1", "2", "3", "4", "5", "6"].indexOf(event.key);
@@ -1577,6 +1729,10 @@ function init() {
   updateLiveCalc();
   updateRiskGate();
   const initialView = location.hash.replace("#", "");
+  historyDepth = 0;
+  history.replaceState(
+    { view: VIEWS.includes(initialView) ? initialView : "dashboard", tfDepth: 0 },
+    "", location.hash || `${location.pathname}${location.search}`);
   switchView(VIEWS.includes(initialView) ? initialView : "dashboard", { fromHash: true });
   registerServiceWorker();
 }
