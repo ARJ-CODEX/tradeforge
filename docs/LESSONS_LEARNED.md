@@ -79,3 +79,21 @@
 
 - Root-exit prompt was missing: Android Back / desktop close exited silently. The shipped Android shell is the manual WebView shell in `native-build/build-android-shells.py`, not Capacitor, so Capacitor `backButton` listeners never fire in the APK; the shell now delegates Back to `window.__arjBack()` and the web layer asks Stay/Exit at root, with stronger wording for unsaved data or running operations. Desktop close asks through `window.__arjRequestExit()`.
 - Lesson: verify which native shell actually ships before trusting framework back handlers; test root Back, dirty-form Back, and window close on a real device/desktop before release.
+
+## Desktop overflow audit (2026-12-17)
+- No overflow found and no code change needed: with seeded long unbroken setup/emotion/mistake/notes labels, very large prices/sizes, and a near-trillion balance, Dashboard, Journal, Risk Gate, Analytics, Review, Pro & Support, Settings modal, and Guide all fit at 800x600, 1024x768, 1280x800, and 1440x900 at default and 22px root font (no document horizontal scroll, nothing beyond the viewport, no unclipped text overflow). Keep the existing min-width:0/wrap/ellipsis rules when adding panels.
+
+## Maskable icon and Linux target (2026-12-17)
+- The maskable icon had transparent corners, so launcher masks showed
+  gaps around the frame. It is now full-bleed opaque glossy black
+  (#0B0B0F) with the unchanged artwork scaled into the central 66/108
+  safe zone (312/512); the regression test asserts every pixel is
+  opaque. Checked under circle/squircle/rounded masks at 96/64/48/32 px.
+- TradeForge is Android+Windows+Linux, but `desktop/package.json`
+  declared only the Windows portable target, so the documented Linux
+  AppImage could not be built from the repo. It now declares
+  `linux` AppImage+deb targets (icon `build/icon.png`, artifact names
+  matching the README), `dist:win`/`dist:linux` scripts, and a
+  `desktop.yml` CI workflow building both platforms. Declared targets
+  must be tested against the documented download table, or a platform
+  silently disappears from the build.

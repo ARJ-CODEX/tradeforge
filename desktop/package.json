@@ -2,13 +2,15 @@
   "name": "tradeforge",
   "productName": "TradeForge",
   "version": "1.2.1",
-  "description": "TradeForge \u2014 trading journal & risk guard. Local-first, private.",
+  "description": "TradeForge - trading journal & risk guard. Local-first, private.",
   "author": "A.R.J",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build:ico": "node make-ico.cjs",
-    "dist": "npm run build:ico && electron-builder --win portable"
+    "dist:win": "npm run build:ico && electron-builder --win portable",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist": "npm run dist:win && npm run dist:linux"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -57,6 +59,23 @@
     },
     "portable": {
       "artifactName": "TradeForge-${version}-portable.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "maintainer": "A.R.J",
+      "executableName": "tradeforge"
+    },
+    "appImage": {
+      "artifactName": "TradeForge-${version}-linux-x86_64.${ext}"
+    },
+    "deb": {
+      "artifactName": "TradeForge-${version}-linux-amd64.${ext}",
+      "depends": []
     }
   },
   "homepage": "https://github.com/ARJ-CODEX/tradeforge",
