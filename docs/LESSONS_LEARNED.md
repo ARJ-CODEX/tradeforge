@@ -74,3 +74,8 @@
 - `history.length` cannot tell an in-app entry from a previous site. Tag app-created history entries and let Back fall back to the Dashboard on a direct deep link.
 - `cache.addAll()` makes one missing optional icon fail the whole offline install. Precache the required shell strictly and optional assets with `Promise.allSettled`; delete only your own cache prefix and stay inside the worker scope so sibling apps on the same origin are untouched.
 - Packaging staging must fail loudly for required runtime assets and tolerate postponed binary icons explicitly, in both the copy step and any icon-branding step.
+
+## Back law (2026-12-17)
+
+- Root-exit prompt was missing: Android Back / desktop close exited silently. The shipped Android shell is the manual WebView shell in `native-build/build-android-shells.py`, not Capacitor, so Capacitor `backButton` listeners never fire in the APK; the shell now delegates Back to `window.__arjBack()` and the web layer asks Stay/Exit at root, with stronger wording for unsaved data or running operations. Desktop close asks through `window.__arjRequestExit()`.
+- Lesson: verify which native shell actually ships before trusting framework back handlers; test root Back, dirty-form Back, and window close on a real device/desktop before release.

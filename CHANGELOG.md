@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+Official downloads: https://github.com/ARJ-CODEX/tradeforge/releases
+
+## [1.2.1] - 2026-12-17
+
+- Back law: Back on the main screen and closing the desktop window now ask Stay or Exit first, with a clear warning when unsaved work or a running operation would be lost. Internal Back stays immediate unless a form has unsaved changes.
+
+## [1.2.0] - 2026-12-16
+
 
 ### Supplementary verification fixes (2026-12-16)
 
@@ -12,7 +19,7 @@
 - Small text and touch targets: the smallest labels and badges were raised to readable sizes and every button, including small settings/backup buttons, has at least a 44px touch target.
 - Android staging: required runtime assets (`core.js`, `guide.js`, `sw.js`, and the rest of the shell) are copied and verified, while binary icons are copied when present and skipped with a message when their upload is postponed; launcher-icon branding is skipped when `icon.png` is absent.
 
-- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+- Added a prominent Download section near the top of the README and guide with version 1.2.0, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
 
 
 - Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.

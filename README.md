@@ -17,25 +17,29 @@ On first run, the Dashboard shows three starting steps as buttons: set balance a
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.0 (development version on `main`)
+**Current version:** 1.2.1 (2026-12-17)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.1`)
 
-Older GitHub Releases exist, but their assets may not match the current development version above. Check the release date, version, file names, checksums, and signing notes before installing.
+Version 1.2.1 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | Build configured; release signing requires the owner keystore | Use only an APK attached to an official release above; allow installation from that source if Android asks. |
-| Windows | Portable desktop build configured; not published for this version | Download the official portable executable when published and run it; no installer is currently configured. |
-| Linux | No dedicated Linux package | Use the installable web/PWA build in a supported browser. |
+| Android | `TradeForge-1.2.1-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.1-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.1-linux-x86_64.AppImage`, unsigned | Make the AppImage executable and run it. |
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
-- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
-- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
+- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
+
+## Back button and exiting
+
+Back inside TradeForge works immediately: it closes the open panel, sheet, or view and returns to the previous screen. Back on the main (root) screen does not exit silently; it asks **Stay** or **Exit** first. If unsaved changes or a running operation would be lost, the prompt says so clearly, and unsaved edits ask **Discard** or **Keep editing** instead of being lost silently.
 
 ## Features
 

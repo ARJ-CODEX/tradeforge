@@ -1147,3 +1147,9 @@ html { scroll-padding-bottom: 96px; }
 .footer a, .hint-line a, .arj-guide-body a {
   display: inline-block; padding-block: 10px; margin-block: -10px;
 }
+
+/* A.R.J English locale template */
+input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] {
+  direction: ltr; text-align: left;
+  font-variant-numeric: lining-nums tabular-nums;
+}
