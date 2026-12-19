@@ -1,7 +1,7 @@
 {
   "name": "tradeforge",
   "productName": "TradeForge",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "TradeForge - trading journal & risk guard. Local-first, private.",
   "author": "A.R.J",
   "main": "main.js",
@@ -36,6 +36,7 @@
           "core.js",
           "app.js",
           "guide.js",
+          "locale-en.js",
           "sw.js",
           "icon.svg",
           "GUIDE.md",
@@ -52,13 +53,13 @@
     ],
     "win": {
       "target": [
-        "portable"
+        "zip"
       ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "portable": {
-      "artifactName": "TradeForge-${version}-portable.exe"
+      "artifactName": "TradeForge-${version}-windows-x64.${ext}"
     },
     "linux": {
       "target": [

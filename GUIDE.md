@@ -10,17 +10,17 @@ Repository: https://github.com/ARJ-CODEX/tradeforge
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.1 (2026-12-17)
+**Current version:** 1.2.2 (2026-12-19)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.2`)
 
-Version 1.2.1 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.2.2 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.1-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.1-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.1-linux-x86_64.AppImage`, unsigned | Make the AppImage executable and run it. |
+| Android | `TradeForge-1.2.2-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.2-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.2-linux-x86_64.AppImage` or `TradeForge-1.2.2-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 
@@ -174,7 +174,7 @@ to the Journal until there is data to show.
   those columns import with zero for the missing costs. Semicolon-delimited
   files with comma decimal separators are also accepted, including in the
   cost and conversion-rate columns.
-- Import files are limited to 5 MB and 20,000 trades.
+- Import files are limited to 25 MB and 20,000 trades.
 
 ## Settings, navigation, and accessibility
 
@@ -253,13 +253,12 @@ Open "Pro & Support" from the tabs or the main menu.
 
 ## Offline and platforms
 
-- After the first successful load in a secure context (HTTPS or localhost),
-  the web app shell and guide are cached for offline use; icons are cached
-  when present, and a missing icon file does not prevent offline use.
-  Updates are offered with a reload prompt.
-- The desktop and Android packages bundle the same web app, guide, and icons.
-  Android release builds require the owner's stable signing keystore; debug
-  builds are for testing only and are not a stable upgrade channel.
+- TradeForge is a native release for Android, Windows, and Linux; there is
+  no Web/PWA release. The installed app works fully offline: your journal,
+  Risk Gate, analytics, guide, and backups need no network connection.
+- The Android, Windows, and Linux packages bundle the same app, guide, and
+  icons. The Android APK is signed with the A.R.J Android release key; the
+  Windows and Linux packages are unsigned and verified against `SHA256SUMS`.
 
 ## Troubleshooting
 
@@ -278,8 +277,8 @@ Open "Pro & Support" from the tabs or the main menu.
   ignored and recomputed. Remember that unrecorded costs are excluded.
 - A save failed: export a backup, free browser storage, and retry. The change
   was rolled back, so re-enter it after fixing storage.
-- The guide or icons do not load offline: reconnect once so the current app
-  shell can finish caching, then reload.
+- The guide does not open: close and reopen the app; the guide is bundled
+  inside the installed package and needs no network connection.
 
 ## Bug reports and contributor credit
 

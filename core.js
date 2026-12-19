@@ -42,6 +42,7 @@
 
   const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const finite = (value) => {
+    if (typeof value !== "number" && typeof value !== "string") return NaN;
     if (typeof value === "string" && value.trim() === "") return NaN;
     const number = Number(value);
     return Number.isFinite(number) ? number : NaN;
@@ -52,7 +53,7 @@
     if (!Number.isFinite(value)) return value;
     const factor = 10 ** digits;
     const scaled = Math.abs(value) * factor;
-    const corrected = scaled + Math.max(Number.EPSILON, scaled * Number.EPSILON * 4);
+    const corrected = scaled + Math.min(0.25, Math.max(Number.EPSILON, scaled * Number.EPSILON * 4));
     return (Math.sign(value) * Math.round(corrected)) / factor;
   };
   const cleanText = (value, maxLength) =>
@@ -166,6 +167,7 @@
     const market = cleanText(raw.market, 20).toLowerCase();
     if (!MARKETS[market]) return { error: "Market must be crypto, forex, or stocks." };
 
+    if (String(raw.symbol ?? "").trim().length > 16) return { error: "Symbol is too long." };
     const symbol = cleanText(raw.symbol, 16).toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9._/-]{0,15}$/.test(symbol)) {
       return { error: "Symbol contains unsupported characters." };
@@ -198,7 +200,7 @@
       costs[field] = value === "" || value == null ? 0 : finite(value);
     }
     const fees = costs.fees;
-    const conversionRate =
+    let conversionRate =
       raw.conversionRate === "" || raw.conversionRate == null ? 1 : finite(raw.conversionRate);
 
     if (!Number.isFinite(entry) || entry <= 0 || entry > MAX_PRICE) return { error: "Entry must be greater than zero and within a supported range." };
@@ -229,11 +231,14 @@
       return { error: "A short target must be below entry." };
     }
 
+    if (raw.date != null && String(raw.date).trim() !== "" && String(raw.date).trim().length !== 10) return { error: "Date must be a valid YYYY-MM-DD date." };
     const date = cleanText(raw.date, 10) || options.today || localDateString();
     if (!isValidDateString(date)) return { error: "Date must be a valid YYYY-MM-DD date." };
 
-    const quoteCurrency = (cleanText(raw.quoteCurrency, 3).toUpperCase() || "USD").slice(0, 3);
+    if (raw.quoteCurrency != null && String(raw.quoteCurrency).trim() !== "" && String(raw.quoteCurrency).trim().length !== 3) return { error: "Quote currency must be a three-letter code." };
+    const quoteCurrency = cleanText(raw.quoteCurrency, 3).toUpperCase() || "USD";
     if (!/^[A-Z]{3}$/.test(quoteCurrency)) return { error: "Quote currency must be a three-letter code." };
+    if (quoteCurrency === "USD") conversionRate = 1;
     if (
       quoteCurrency !== "USD" && options.requireConversionRate &&
       (raw.conversionRate === "" || raw.conversionRate == null)
@@ -425,8 +430,7 @@
   ]);
 
   function tradesToCsv(trades) {
-    const rows = [...trades]
-      .sort(compareChronological)
+    const rows = chronological(trades)
       .map((trade) => {
         const r = tradeR(trade);
         return [
@@ -477,7 +481,7 @@
       raw.fundingCost = raw.fundingcost ?? raw.funding;
       // A leading apostrophe is our spreadsheet-neutralization marker.
       for (const key of ["symbol", "setup", "notes"]) {
-        if (typeof raw[key] === "string" && raw[key].startsWith("'")) raw[key] = raw[key].slice(1);
+        if (typeof raw[key] === "string" && /^'[=+\-@\t\r\n|%]/.test(raw[key])) raw[key] = raw[key].slice(1);
       }
       return raw;
     });
@@ -584,8 +588,10 @@
     // Floating-point step rounding must never push planned risk over budget:
     // step down until the budget holds exactly.
     const decimals = market === "crypto" ? 8 : 2;
-    while (size > 0 && size * perUnitRisk + estimatedCosts > riskBudget + 1e-9) {
-      size = round(size - sizeStep, decimals);
+    for (let guard = 0; guard < 10000 && size > 0 && size * perUnitRisk + estimatedCosts > riskBudget + 1e-9; guard += 1) {
+      const next = round(size - sizeStep, decimals);
+      size = next < size ? next : round(size - sizeStep * 2, decimals);
+      if (size >= rawSize + sizeStep) size = round(rawSize - sizeStep, decimals);
     }
     if (size <= 0) return { error: "Risk budget is too small for a measurable position.", rawSize };
     const stopRisk = round(size * perUnitRisk, 10);
@@ -694,8 +700,8 @@
       expectancyR: rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null,
       rSampleSize: rs.length,
       totalCosts: list.reduce((sum, trade) => sum + tradeCosts(trade), 0),
-      breakevenWinRate: wins && losses
-        ? ((grossLoss / losses) / (grossProfit / wins + grossLoss / losses)) * 100
+      breakevenWinRate: wins && losses && total
+        ? ((grossLoss / losses) / (grossProfit / wins + grossLoss / losses)) * ((wins + losses) / total) * 100
         : null,
     };
   }

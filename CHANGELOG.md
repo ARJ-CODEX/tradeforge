@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.2] - 2026-12-19
+
+- Backup restore preserves identical trades; import conversion-rate and snapshot handling corrected; large-value sizing loop guarded; edit/delete/import state, guide Back, canvas overflow, and packaged locale asset fixed.
+- Guide corrected: offline/platforms section now describes the native Android/Windows/Linux release accurately (no Web/PWA release).
+
 Official downloads: https://github.com/ARJ-CODEX/tradeforge/releases
 
 ## [1.2.1] - 2026-12-17

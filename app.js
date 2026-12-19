@@ -72,6 +72,7 @@ function loadJSON(key, fallback) {
    longer match them was overtaken by another tab (or a clear/delete-all);
    writing anyway would clobber newer data or resurrect deleted trades. */
 const lastKnownRaw = { trades: undefined, settings: undefined };
+let loadRepairBlocked = false;
 function uid() {
   return window.crypto?.randomUUID
     ? `tf-${window.crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`
@@ -112,6 +113,7 @@ function toast(message, kind = "success", action = null) {
 function hideToast() { toastEl.classList.remove("show"); }
 
 function persist() {
+  if (loadRepairBlocked) return false;
   // Returns true, false (write failed; storage rolled back), or
   // "conflict" (another tab changed the data first; nothing written).
   const next = {
@@ -155,7 +157,11 @@ function preserveRawBackup(key, raw) {
   if (!raw) return false;
   const existing = safeGet(key);
   if (existing.ok && existing.value === raw) return true;
-  if (existing.ok && existing.value === null) return safeSet(key, raw) && safeGet(key).value === raw;
+  if (existing.ok && existing.value === null) {
+    const ok = safeSet(key, raw) && safeGet(key).value === raw;
+    if (ok) safeSet(`${key}.meta`, JSON.stringify({ createdAt: Date.now() }));
+    return ok;
+  }
   const stamped = `${key}.${Date.now()}`;
   return safeSet(stamped, raw) && safeGet(stamped).value === raw;
 }
@@ -206,6 +212,8 @@ function loadState() {
   // corrupt/oversized originals stay in place until the user acts, and a
   // repair that skipped rows is written only after the original bytes
   // were verifiably preserved.
+  loadRepairBlocked = (corrupt && !tradesPreserved) || (settingsCorrupt && !settingsPreserved) ||
+    ((oversized || normalized.rejected.length > 0) && !tradesPreserved);
   const repairSafe = !corrupt && !oversized && !settingsCorrupt &&
     (!normalized.rejected.length || tradesPreserved);
   if (repairSafe && JSON.stringify(stored) !== JSON.stringify(trades)) persist();
@@ -447,9 +455,12 @@ function pill(text, warn = false) {
 function updateLiveCalc() {
   const form = readForm();
   const box = $("live-calc");
+  const existingTrade = editingId ? trades.find((trade) => trade.id === editingId) : null;
   const result = normalizeTrade(
-    { ...form, id: editingId || "preview" },
-    { settings, snapshotBalance: true, requireConversionRate: true }
+    { ...form, id: editingId || "preview",
+      balanceSnapshot: existingTrade ? existingTrade.balanceSnapshot : settings.balance,
+      riskLimitSnapshot: existingTrade ? existingTrade.riskLimitSnapshot : settings.riskLimit },
+    { settings, requireConversionRate: true }
   );
   const exitEntered = $("t-exit").value.trim() !== "";
   if (!exitEntered || !result.trade || !form.symbol || !(form.entry > 0) || !(form.size > 0)) {
@@ -492,11 +503,12 @@ function submitTrade(event) {
   event.preventDefault();
   const form = readForm();
   const existing = editingId ? trades.find((trade) => trade.id === editingId) : null;
+  if (editingId && !existing) { editingId = null; toast("That trade no longer exists; edit cancelled.", "error"); renderAll(); return; }
   const result = normalizeTrade({
     ...form,
     id: existing?.id || uid(),
-    balanceSnapshot: existing?.balanceSnapshot ?? settings.balance,
-    riskLimitSnapshot: existing?.riskLimitSnapshot ?? settings.riskLimit,
+    balanceSnapshot: existing ? existing.balanceSnapshot : settings.balance,
+    riskLimitSnapshot: existing ? existing.riskLimitSnapshot : settings.riskLimit,
   }, { settings, requireConversionRate: true });
   if (!result.trade) return toast(result.error, "error");
   if (result.trade.date > todayStr() && !confirm("This trade is dated in the future. Save it anyway?")) return;
@@ -526,6 +538,7 @@ function submitTrade(event) {
   clearVolatileFields();
 }
 function startEdit(trade) {
+  if (editingId && editingId !== trade.id && tradeFormSnapshot() !== editSnapshot && !confirm("Discard unsaved changes to the current edit?")) return;
   editingId = trade.id;
   $("t-market").value = trade.market;
   $("t-contract").dataset.touched = "1";
@@ -564,7 +577,8 @@ function startEdit(trade) {
   toast(`Editing ${trade.symbol}. Use Cancel edit to go back.`);
 }
 function tradeFormSnapshot() {
-  return JSON.stringify([...document.querySelectorAll("#trade-form input, #trade-form select, #trade-form textarea")].map((el) => [el.id, el.value]));
+  return JSON.stringify({ fields: [...document.querySelectorAll("#trade-form input, #trade-form select, #trade-form textarea")].map((el) => [el.id, el.value]),
+    direction: currentDir, mistakes: [...selectedMistakes].sort() });
 }
 function cancelEdit() {
   if (editingId && tradeFormSnapshot() !== editSnapshot && !confirm("You have unsaved trade changes. Go back and discard them?")) return;
@@ -595,6 +609,7 @@ function deleteTrade(id) {
     renderAll();
     return;
   }
+  if (editingId === id) { editingId = null; $("trade-submit").textContent = "⚡ Log Trade"; $("trade-cancel-edit").hidden = true; }
   lastDeleted = { trade: removed, index };
   renderAll();
   toast("Trade deleted.", "success", {
@@ -737,7 +752,7 @@ function drawEquity() {
   }
   canvas.hidden = false;
   empty.hidden = true;
-  const width = Math.max(280, canvas.parentElement.clientWidth - 36);
+  const width = Math.max(180, Math.min(canvas.parentElement.clientWidth - 36, canvas.parentElement.clientWidth));
   const height = 220;
   const x = prepareCanvas(canvas, width, height);
   const pad = { left: 12, right: 12, top: 18, bottom: 20 };
@@ -777,8 +792,9 @@ function drawEquity() {
 }
 function drawTilt(animatedScore = null) {
   const canvas = $("tilt-canvas");
-  const x = prepareCanvas(canvas, 260, 160);
-  const cx = 130, cy = 140, radius = 100;
+  const tiltWidth = Math.max(180, Math.min(260, canvas.parentElement.clientWidth - 8));
+  const x = prepareCanvas(canvas, tiltWidth, 160);
+  const cx = tiltWidth / 2, cy = 140, radius = Math.min(100, tiltWidth / 2 - 14);
   const segment = (start, end, color) => {
     x.beginPath(); x.arc(cx, cy, radius, start, end);
     x.strokeStyle = color; x.lineWidth = 14; x.lineCap = "round"; x.stroke();
@@ -956,7 +972,7 @@ function renderAnalytics() {
     const r = tradeR(trade); if (r !== null) item.rs.push(r);
     bySetup.set(key, item);
   }
-  const setupEntries = [...bySetup.values()].sort((a, b) => b.net - a.net);
+  const setupEntries = [...bySetup.values()].sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 20);
   buildTable($("tbl-setups"), ["Setup", "Trades", "Win rate", "Avg R", "Net P&L"], setupEntries.map((item) => {
     const avgR = item.rs.length ? item.rs.reduce((sum, value) => sum + value, 0) / item.rs.length : null;
     return [item.display, String(item.count), pctCell(item.wins / item.count * 100),
@@ -1199,8 +1215,8 @@ function closeSettings(force = false) {
 function saveSettings() {
   const balance = Number($("s-balance").value);
   const riskLimit = Number($("s-risklimit").value);
-  if (!(balance > 0)) return toast("Account balance must be greater than zero.", "error");
-  if (!(riskLimit > 0) || riskLimit > Core.MAX_RISK_PCT) {
+  if (!(balance > 0) || balance > 1e12) return toast("Account balance must be greater than zero and no more than 1,000,000,000,000.", "error");
+  if (!(riskLimit >= 0.01) || riskLimit > Core.MAX_RISK_PCT) {
     return toast(`Risk limit must be greater than 0% and no more than ${Core.MAX_RISK_PCT}%.`, "error");
   }
   const previousSettings = settings;
@@ -1244,7 +1260,9 @@ function preservedBackupRaw() {
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
       if (!key || !PRESERVED_BACKUP_KEYS.some((base) => key === base || key.startsWith(`${base}.`))) continue;
-      const stamp = Number(key.split(".").pop()) || 0;
+      if (key.endsWith(".meta")) continue;
+      let stamp = Number(key.split(".").pop()) || 0;
+      if (!stamp) { try { stamp = JSON.parse(safeGet(`${key}.meta`).value || "{}").createdAt || 0; } catch { stamp = 0; } }
       if (!best || stamp >= best.stamp) {
         const raw = safeGet(key).value;
         if (raw) best = { key, raw, stamp };
@@ -1289,7 +1307,7 @@ window.addEventListener("storage", (event) => {
 
 function exportJSON() {
   const payload = { app: "TradeForge", version: 3, exportedAt: new Date().toISOString(), settings, trades };
-  download(`tradeforge-backup-${todayStr()}.json`, JSON.stringify(payload, null, 2), "application/json");
+  download(`tradeforge-backup-${todayStr()}.json`, JSON.stringify(payload), "application/json");
   toast("Backup exported — keep this file somewhere safe 📁");
 }
 function exportCSV() {
@@ -1297,7 +1315,7 @@ function exportCSV() {
   toast("CSV exported with spreadsheet-formula protection 📤");
 }
 async function importFile(file) {
-  if (file.size > 5 * 1024 * 1024) return toast("Import file is larger than 5 MB.", "error");
+  if (file.size > 25 * 1024 * 1024) return toast("Import file is larger than 25 MB.", "error");
   const importButton = $("import-json");
   importButton.classList.add("is-busy");
   importButton.disabled = true;
@@ -1316,12 +1334,13 @@ async function importFile(file) {
       const incoming = Array.isArray(data) ? data : data?.trades;
       if (!Array.isArray(incoming)) throw new Error("JSON backup does not contain a trades array.");
       importedSettings = !Array.isArray(data) && data?.settings ? normalizeSettings(data.settings) : null;
-      result = normalizeTrades(incoming, { settings: importedSettings || settings, snapshotBalance: true });
+      result = normalizeTrades(incoming, { settings: importedSettings || settings, snapshotBalance: false, dedupeFingerprints: false, requireConversionRate: true });
       mode = "backup";
     } else {
       result = parseCsvTrades(text, {
         settings,
-        snapshotBalance: true,
+        snapshotBalance: false,
+        requireConversionRate: true,
         existingIds: trades.map((trade) => trade.id),
         existingFingerprints: trades.map(tradeFingerprint),
       });
@@ -1351,6 +1370,12 @@ async function importFile(file) {
       renderAll();
       return;
     }
+    editingId = null; lastDeleted = null; loadRepairBlocked = false;
+    $("trade-submit").textContent = "⚡ Log Trade"; $("trade-cancel-edit").hidden = true;
+    $("s-balance").value = settings.balance; $("s-risklimit").value = settings.riskLimit; $("s-theme").value = settings.theme;
+    settingsOriginalTheme = settings.theme;
+    settingsSnapshot = JSON.stringify([$("s-balance").value, $("s-risklimit").value, $("s-theme").value]);
+    updateStorageInfo(); refreshPreservedBackupButton();
     journalLimit = JOURNAL_PAGE;
     renderAll();
     updateLiveCalc();
@@ -1401,7 +1426,9 @@ function shareWeekly() {
       gradient.addColorStop(0, "#FFD75E"); gradient.addColorStop(1, "#C9962C");
       x.fillStyle = gradient;
     } else x.fillStyle = "#F5F5F7";
-    x.font = font(800, String(item.value).length > 8 ? 54 : 76);
+    let shareSize = String(item.value).length > 8 ? 54 : 76;
+    x.font = font(800, shareSize);
+    while (shareSize > 20 && x.measureText(String(item.value)).width > boxWidth - 16) { shareSize -= 4; x.font = font(800, shareSize); }
     x.fillText(String(item.value), left, 300);
     x.fillStyle = "#9A9AA8"; x.font = font(700, 15);
     x.fillText(item.label, left, 340);
@@ -1839,10 +1866,16 @@ init();
   window.__arjRequestExit = function () { return showExit(); };
   window.__arjBack = function () {
     if (open) { closeDialog(false); return true; }
-    if (document.querySelector(".arj-guide-backdrop")) { try { history.back(); } catch (e) {} return true; }
+    var guideEl = document.querySelector(".arj-guide-backdrop"); if (guideEl) { var gb = guideEl.querySelector("button"); if (gb) gb.click(); else guideEl.remove(); return true; }
     if (!settingsModal.hidden || menuOpen || editingId || currentView !== "dashboard") { goBack(); return true; }
     showExit();
     return true;
   };
 })();
 
+
+// Capacitor Android hardware Back routes through the same back law.
+try {
+  const capApp = window.Capacitor?.Plugins?.App;
+  if (capApp?.addListener) capApp.addListener("backButton", () => window.__arjBack?.());
+} catch { /* manual shell provides its own Back bridge */ }

@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v10/);
+  assert.match(sw, /tradeforge-v11/);
   assert.match(sw, /response\.status !== 200/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -559,7 +559,7 @@ test("expectancy in R, total costs, and break-even win rate are reported", () =>
   assert.equal(stats.expectancyR, -0.25);
   assert.equal(stats.avgR, stats.expectancyR);
   assert.equal(stats.totalCosts, 10);
-  assert.ok(Math.abs(stats.breakevenWinRate - (45 / 80) * 100) < 1e-9);
+  assert.ok(Math.abs(stats.breakevenWinRate - (45 / 80) * (2 / 3) * 100) < 1e-9);
   const empty = Core.computeStats([]);
   assert.equal(empty.expectancy, null);
   assert.equal(empty.expectancyR, null);
@@ -893,7 +893,7 @@ test("guide is modal for keys and focus; menu and history behave", () => {
 
 test("service worker tolerates missing binary icons and stays in scope", () => {
   const sw = read("sw.js");
-  assert.match(sw, /tradeforge-v10/);
+  assert.match(sw, /tradeforge-v11/);
   assert.match(sw, /CORE_ASSETS/);
   assert.match(sw, /OPTIONAL_ASSETS/);
   assert.match(sw, /Promise\.allSettled\(OPTIONAL_ASSETS/);

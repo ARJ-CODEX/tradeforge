@@ -1,12 +1,13 @@
 {
   "name": "tradeforge-mobile",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Capacitor wrapper for TradeForge \u2014 Android APK build",
   "dependencies": {
     "@capacitor/android": "^7.0.0",
     "@capacitor/cli": "^7.0.0",
-    "@capacitor/core": "^7.0.0"
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/app": "^7.0.0"
   },
   "author": "A.R.J",
   "homepage": "https://github.com/ARJ-CODEX/tradeforge",

@@ -17,17 +17,17 @@ On first run, the Dashboard shows three starting steps as buttons: set balance a
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.1 (2026-12-17)
+**Current version:** 1.2.2 (2026-12-19)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.2`)
 
-Version 1.2.1 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.2.2 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.1-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.1-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.1-linux-x86_64.AppImage`, unsigned | Make the AppImage executable and run it. |
+| Android | `TradeForge-1.2.2-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.2-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.2-linux-x86_64.AppImage` or `TradeForge-1.2.2-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 
@@ -54,7 +54,7 @@ Back inside TradeForge works immediately: it closes the open panel, sheet, or vi
 - Dark and light themes
 - Clear menu, Back and Close controls, keyboard navigation, and browser history support
 - Smooth animated interface with reduced-motion support
-- Installable web application with offline support after the first successful load
+- Offline-capable bundled web shell inside the native packages
 - Distinct glossy black, shiny gold, and glossy red FORGE icon set with phone launcher framing
 
 ## Risk calculation
@@ -139,4 +139,4 @@ TradeForge is proprietary software owned by A.R.J. See [LICENSE](LICENSE). All r
 
 The application icon is transparent outside its brand frame, with glossy black only inside the frame.
 
-**Topics:** `trading-journal`, `risk-management`, `crypto`, `forex`, `stocks`, `analytics`, `offline`, `pwa`
+**Topics:** `trading-journal`, `risk-management`, `crypto`, `forex`, `stocks`, `analytics`, `offline`, `android`, `linux`, `windows`

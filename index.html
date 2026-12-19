@@ -170,30 +170,30 @@
           </label>
         </div>
         <div class="form-row">
-          <label>Entry price * <input type="number" id="t-entry" step="any" min="0" required / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Stop price (optional, needed for R) <input type="number" id="t-stop" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Exit price * <input type="number" id="t-exit" step="any" min="0" required / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label id="t-size-label">Units * <input type="number" id="t-size" step="any" min="0" required / lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Entry price * <input type="number" id="t-entry" step="any" min="0" required lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Stop price (optional, needed for R) <input type="number" id="t-stop" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Exit price * <input type="number" id="t-exit" step="any" min="0" required lang="en" dir="ltr" inputmode="decimal"></label>
+          <label id="t-size-label">Units * <input type="number" id="t-size" step="any" min="0" required lang="en" dir="ltr" inputmode="decimal"></label>
         </div>
         <details class="advanced" id="t-advanced">
           <summary>Optional: costs, contract, target &amp; currency conversion</summary>
           <p class="field-help">Costs you enter here are subtracted from profit and loss item by item. Costs you leave at 0 are excluded, so unrecorded costs make results look better than they were.</p>
           <div class="form-row">
           <label>Contract (units per 1)
-            <input type="number" id="t-contract" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal">
+            <input type="number" id="t-contract" step="any" min="0" lang="en" dir="ltr" inputmode="decimal">
           </label>
-          <label>Target (optional) <input type="number" id="t-target" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Fees (USD) <input type="number" id="t-fees" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Spread cost (USD, optional) <input type="number" id="t-spread" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Slippage cost (USD, optional) <input type="number" id="t-slippage" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Funding / other (USD, optional) <input type="number" id="t-funding" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Target (optional) <input type="number" id="t-target" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Fees (USD) <input type="number" id="t-fees" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Spread cost (USD, optional) <input type="number" id="t-spread" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Slippage cost (USD, optional) <input type="number" id="t-slippage" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Funding / other (USD, optional) <input type="number" id="t-funding" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
           </div>
         <div class="form-row" id="t-fx-row">
           <label>Quote currency
             <input type="text" id="t-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="t-fx-help" />
           </label>
           <label>USD per 1 quote unit
-            <input type="number" id="t-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="t-fx-help" / lang="en" dir="ltr" inputmode="decimal">
+            <input type="number" id="t-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="t-fx-help" lang="en" dir="ltr" inputmode="decimal">
           </label>
           <p class="field-help" id="t-fx-help">Leave quote as USD for USD-priced trades. For any other quote currency (for example USD/JPY), enter the USD value of 1 quote unit (about 1 ÷ USD/JPY rate). It is required, never assumed to be 1.</p>
         </div>
@@ -261,10 +261,10 @@
         <p class="hint-line">Enter <b>Risk %</b>, <b>Entry</b>, and <b>Stop</b> (marked *) — the position size updates automatically as you type, there is no calculate button to press. Estimate position size from your risk budget. Add optional estimated fees, spread, slippage, and funding costs below; they reduce the budget before sizing. Anything you do not enter — and unexpected spread widening or price gaps — is excluded, so the realized loss can exceed the estimate. This is a calculation aid, not financial advice.</p>
         <div class="form-row">
           <label>Risk % *
-            <input type="number" id="r-risk" step="any" min="0.01" max="10" aria-describedby="r-risk-help" / lang="en" dir="ltr" inputmode="decimal">
+            <input type="number" id="r-risk" step="any" min="0.01" max="10" aria-describedby="r-risk-help" lang="en" dir="ltr" inputmode="decimal">
           </label>
           <label>Max loss (USD, optional cap)
-            <input type="number" id="r-max-loss" step="any" min="0" placeholder="No cap" aria-describedby="r-risk-help" / lang="en" dir="ltr" inputmode="decimal">
+            <input type="number" id="r-max-loss" step="any" min="0" placeholder="No cap" aria-describedby="r-risk-help" lang="en" dir="ltr" inputmode="decimal">
           </label>
           <label>Market
             <select id="r-market">
@@ -272,9 +272,6 @@
               <option value="forex">Forex</option>
               <option value="stocks">Stocks</option>
             </select>
-          </label>
-          <label>Symbol
-            <input type="text" id="r-symbol" placeholder="BTCUSDT" maxlength="16" />
           </label>
           <label>Direction
             <span class="seg" id="r-direction">
@@ -285,28 +282,28 @@
         </div>
         <p class="field-help" id="r-risk-help">Risk is capped at 10% per trade by design. The optional maximum-loss cap is a hard dollar ceiling: when it is smaller than the percentage budget, it sets the position size instead.</p>
         <div class="form-row">
-          <label>Entry price * <input type="number" id="r-entry" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Stop price * <input type="number" id="r-stop" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Target price (optional) <input type="number" id="r-target" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Entry price * <input type="number" id="r-entry" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Stop price * <input type="number" id="r-stop" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Target price (optional) <input type="number" id="r-target" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
         </div>
         <p class="field-help">Optional estimated costs (USD) — deducted from your risk budget before sizing, so entering them makes the position smaller and the planned loss honest:</p>
         <div class="form-row">
-          <label>Est. fees (USD, optional) <input type="number" id="r-cost-fees" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Est. spread (USD, optional) <input type="number" id="r-cost-spread" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Est. slippage (USD, optional) <input type="number" id="r-cost-slippage" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
-          <label>Est. funding / other (USD, optional) <input type="number" id="r-cost-funding" step="any" min="0" value="0" / lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Est. fees (USD, optional) <input type="number" id="r-cost-fees" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Est. spread (USD, optional) <input type="number" id="r-cost-spread" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Est. slippage (USD, optional) <input type="number" id="r-cost-slippage" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
+          <label>Est. funding / other (USD, optional) <input type="number" id="r-cost-funding" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
         </div>
         <details class="advanced" id="r-advanced">
           <summary>Optional: contract size &amp; currency conversion</summary>
           <div class="form-row">
-            <label>Contract (units per 1) <input type="number" id="r-contract" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal"></label>
+            <label>Contract (units per 1) <input type="number" id="r-contract" step="any" min="0" lang="en" dir="ltr" inputmode="decimal"></label>
           </div>
         <div class="form-row" id="r-fx-row">
           <label>Quote currency
             <input type="text" id="r-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" />
           </label>
           <label>USD per 1 quote unit
-            <input type="number" id="r-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="r-fx-help" / lang="en" dir="ltr" inputmode="decimal">
+            <input type="number" id="r-conversion" step="any" min="0" placeholder="Required if quote is not USD" aria-describedby="r-fx-help" lang="en" dir="ltr" inputmode="decimal">
           </label>
           <p class="field-help" id="r-fx-help">Leave quote as USD for USD-priced trades. Required for any non-USD quote currency. Example: USD/JPY uses about 1 ÷ the USD/JPY rate.</p>
         </div>
@@ -432,10 +429,10 @@
       </div>
       <div class="settings-grid">
         <label>Account balance (USD)
-          <input type="number" id="s-balance" step="any" min="0" / lang="en" dir="ltr" inputmode="decimal">
+          <input type="number" id="s-balance" step="any" min="0" lang="en" dir="ltr" inputmode="decimal">
         </label>
         <label>Risk limit per trade (%)
-          <input type="number" id="s-risklimit" step="any" min="0.01" max="10" / lang="en" dir="ltr" inputmode="decimal">
+          <input type="number" id="s-risklimit" step="any" min="0.01" max="10" lang="en" dir="ltr" inputmode="decimal">
         </label>
         <label>Theme
           <select id="s-theme">
