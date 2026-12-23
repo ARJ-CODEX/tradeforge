@@ -17,17 +17,17 @@ On first run, the Dashboard shows three starting steps as buttons: set balance a
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.2 (2026-12-19)
+**Current version:** 1.2.3 (2026-12-19)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.2`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.3`)
 
-Version 1.2.2 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.2.3 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.2-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.2-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.2-linux-x86_64.AppImage` or `TradeForge-1.2.2-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
+| Android | `TradeForge-1.2.3-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.3-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.3-linux-x86_64.AppImage` or `TradeForge-1.2.3-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 

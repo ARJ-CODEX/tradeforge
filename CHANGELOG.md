@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.3] - 2026-12-24
+
+- Removed remaining backdrop-filter blur for smooth 60 fps rendering on Linux and Android.
+
 ## [1.2.2] - 2026-12-19
 
 - Backup restore preserves identical trades; import conversion-rate and snapshot handling corrected; large-value sizing loop guarded; edit/delete/import state, guide Back, canvas overflow, and packaged locale asset fixed.

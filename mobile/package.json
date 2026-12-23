@@ -1,7 +1,7 @@
 {
   "name": "tradeforge-mobile",
   "private": true,
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Capacitor wrapper for TradeForge \u2014 Android APK build",
   "dependencies": {
     "@capacitor/android": "^7.0.0",

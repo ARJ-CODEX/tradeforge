@@ -1808,7 +1808,7 @@ init();
       backdropEl.setAttribute("aria-label", title);
       backdropEl.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;" +
         "align-items:center;justify-content:center;padding:20px;box-sizing:border-box;" +
-        "background:rgba(0,0,0,.66);backdrop-filter:blur(3px)";
+        "background:rgba(0,0,0,.72)";
       var panel = document.createElement("div");
       panel.style.cssText = "max-width:420px;width:100%;box-sizing:border-box;border-radius:18px;" +
         "padding:24px;color:#fff;font:inherit;border:1px solid " + gold + ";" +
