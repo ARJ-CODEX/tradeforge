@@ -4,29 +4,28 @@ TradeForge is a local trading journal and pre-trade risk calculator by A.R.J.
 It records trades, calculates performance, and reviews discipline. It does not
 provide financial advice and does not place trades.
 
-GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/tradeforge
 
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.3 (2026-12-19)
+**Current version:** 1.2.4 (2026-12-26)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.3`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.4`)
 
-Version 1.2.3 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.2.4 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.3-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.3-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.3-linux-x86_64.AppImage` or `TradeForge-1.2.3-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
+| Android | `TradeForge-1.2.4-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.4-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.4-linux-x86_64.AppImage` or `TradeForge-1.2.4-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
+- No Pro checkout is configured in this release and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -217,13 +216,11 @@ Open "Pro & Support" from the tabs or the main menu.
   never stored or sent anywhere. When activation opens, a verified
   entitlement will be stored only on the device where you activate; it is
   not part of journal backups, so keep your key safe for reinstalls.
-- **Sponsor and crypto placeholders:** no sponsor link and no crypto
-  checkout are configured, and no wallet address is published in this
-  build. Do not send crypto to any address claiming to be TradeForge or
-  A.R.J — it is not from this app. If sponsorship or crypto payment opens,
-  the real link or address will appear in this section and on the project
-  page (https://github.com/ARJ-CODEX/tradeforge); verify it there before
-  paying anyone.
+- **Support A.R.J voluntarily** through the coffee icon in the menu or
+  footer — it opens the official donate page (arj-donate.pages.dev). Pro
+  checkout is not configured yet, so Pro cannot be bought. Do not send
+  money or crypto to any other address or page claiming to be TradeForge
+  or A.R.J — it is not from this app.
 - Support questions, bug reports, and feature requests go through the
   project page. Support covers using TradeForge; it is not financial
   advice.
@@ -293,7 +290,6 @@ Contributor credit is recognition only. It does not transfer ownership, copyrigh
 Proprietary A.R.J License. All rights reserved. See `LICENSE`.
 
 A.R.J
-https://github.com/ARJ-CODEX
 
 ## Back button and exiting
 

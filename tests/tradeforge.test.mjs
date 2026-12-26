@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v11/);
+  assert.match(sw, /tradeforge-v14/);
   assert.match(sw, /response\.status !== 200/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -591,16 +591,15 @@ test("first run is immediately usable with clear empty states", () => {
   assert.ok(riskSection.indexOf('id="r-cost-fees"') < riskSection.indexOf('id="r-advanced"'));
 });
 
-test("attribution names only A.R.J and shows the GitHub addresses", () => {
+test("attribution names only A.R.J and shows the repository address", () => {
   const html = read("index.html");
   const readme = read("README.md");
   const guideMd = read("GUIDE.md");
   assert.match(html, /<meta name="author" content="A\.R\.J" \/>/);
   for (const text of [html, readme, guideMd]) {
-    assert.ok(text.includes("https://github.com/ARJ-CODEX"), "profile URL");
     assert.ok(text.includes("https://github.com/ARJ-CODEX/tradeforge"), "repository URL");
   }
-  assert.ok(html.includes(">github.com/ARJ-CODEX<"), "visible profile address");
+  assert.ok(!html.includes(">github.com/ARJ-CODEX<"), "no duplicate visible profile address");
   assert.ok(html.includes(">github.com/ARJ-CODEX/tradeforge<"), "visible repository address");
   for (const pkg of ["desktop/package.json", "mobile/package.json"]) {
     const parsed = JSON.parse(read(pkg));
@@ -679,7 +678,7 @@ test("license key format validation is strict and grants nothing by itself", () 
   assert.equal(Core.PRO_CONFIG.licenseIssuer.publicKeyJwk, null);
 });
 
-test("sponsor, crypto, and checkout are placeholders only — nothing invented", () => {
+test("support uses the official donate page; Pro checkout stays unconfigured", () => {
   assert.equal(Core.FEATURE_FLAGS.checkout, false);
   assert.equal(Core.FEATURE_FLAGS.sponsorLink, false);
   assert.equal(Core.FEATURE_FLAGS.cryptoCheckout, false);
@@ -693,10 +692,11 @@ test("sponsor, crypto, and checkout are placeholders only — nothing invented",
   const app = read("app.js");
   // No wallet-address-shaped strings or payment links anywhere in the shell.
   assert.doesNotMatch(html + app, /\b(0x[a-fA-F0-9]{40}|bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/);
-  assert.doesNotMatch(html, /href="https:\/\/(?!github\.com\/ARJ-CODEX)/);
-  assert.match(html, /Crypto checkout — not configured/);
-  assert.match(html, /Do not send crypto to any address claiming to be TradeForge or A\.R\.J/);
-  assert.match(html, /Sponsor link — coming soon/);
+  assert.doesNotMatch(html, /href="https:\/\/(?!github\.com\/ARJ-CODEX|arj-apps\.pages\.dev"|arj-donate\.pages\.dev")/);
+  assert.doesNotMatch(html, /Crypto checkout — not configured|Sponsor link — coming soon/);
+  assert.match(html, /coffee icon/);
+  assert.match(html, /arj-donate\.pages\.dev/);
+  assert.match(html, /Do not send money or crypto to any other address or page claiming to be TradeForge or A\.R\.J/);
 });
 
 test("Pro & Support UI is clear, honest, and makes no profit claims", () => {
@@ -893,7 +893,7 @@ test("guide is modal for keys and focus; menu and history behave", () => {
 
 test("service worker tolerates missing binary icons and stays in scope", () => {
   const sw = read("sw.js");
-  assert.match(sw, /tradeforge-v11/);
+  assert.match(sw, /tradeforge-v14/);
   assert.match(sw, /CORE_ASSETS/);
   assert.match(sw, /OPTIONAL_ASSETS/);
   assert.match(sw, /Promise\.allSettled\(OPTIONAL_ASSETS/);

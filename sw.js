@@ -4,14 +4,14 @@
    successful same-origin GET responses inside this worker's scope are
    cached, and only this app's own caches are ever deleted: other apps on
    the same origin keep their caches and requests untouched. */
-const CACHE = "tradeforge-v11";
+const CACHE = "tradeforge-v14";
 const CACHE_PREFIX = "tradeforge-";
 // Required shell: installation must not succeed without these.
 const CORE_ASSETS = ["./", "index.html", "style.css", "core.js", "app.js", "guide.js", "locale-en.js", "icon.svg", "manifest.json"];
 // Binary icons are optional at install time. If an icon file is missing
 // from the deployment, the app shell must still install and work offline;
 // icons are cached opportunistically when they are present.
-const OPTIONAL_ASSETS = ["icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"];
+const OPTIONAL_ASSETS = ["icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico", "arj-home.webp", "arj-donate.webp"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

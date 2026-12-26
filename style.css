@@ -1153,3 +1153,62 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] {
   direction: ltr; text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
 }
+
+/* A.R.J links: GitHub, apps home, donate (approved NoteForge design).
+   Fixed pill at the very bottom; the same icons close the menu.
+   Nothing may cover the pill and the pill may cover nothing: page
+   reserved strip below the scrolling .app (see shell rules at the
+   end of this block); Guide and toast stay clear of it. */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;padding:0;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);text-decoration:none;transition:transform .18s ease,border-color .18s}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.arj-footer{position:fixed;left:0;right:0;bottom:0;z-index:29;transform:none;width:auto;max-width:none;margin:0;padding:8px 12px max(8px,env(safe-area-inset-bottom,0px));border:none;border-top:1px solid rgba(232,183,58,.35);border-radius:0;background:var(--bg-2);box-shadow:none;box-sizing:border-box}
+.arj-copy{margin:5px 0 0;text-align:center;color:#a7a7b3;font-size:.75rem;line-height:1.2;letter-spacing:.4px}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none}.arj-links a:hover{transform:none}}
+.menu-panel .arj-links{margin:10px 0 4px}
+/* Reserved bottom strip: the shell is exactly one viewport tall and
+   only .app scrolls, ending above the strip, so the pill can never
+   cover page text/cards/controls at any scroll position and nothing
+   in the page can cover the pill. The Guide button lives in the
+   strip beside the pill; on narrow screens (where pill + Guide
+   cannot sit side by side) the strip grows and Guide stacks above
+   the pill inside it. The toast sits above the strip. */
+html,body{height:100dvh}
+body{flex-direction:column;align-items:center;padding-bottom:max(112px,calc(98px + env(safe-area-inset-bottom,0px)))}
+.app{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:clip;padding-bottom:18px;scroll-padding-top:76px;scroll-padding-bottom:18px;overscroll-behavior:contain}
+.menu-panel{max-height:calc(100dvh - 200px);overflow-y:auto}
+button,input,select,textarea,a,[tabindex]{scroll-margin-bottom:18px}
+.arj-guide-button{bottom:max(34px,calc(20px + env(safe-area-inset-bottom,0px)))}
+.toast{bottom:max(122px,calc(108px + env(safe-area-inset-bottom,0px)))}
+@media(max-width:374px){
+body{padding-bottom:max(166px,calc(152px + env(safe-area-inset-bottom,0px)))}
+.arj-guide-button{bottom:max(120px,calc(106px + env(safe-area-inset-bottom,0px)))}
+.toast{bottom:max(176px,calc(162px + env(safe-area-inset-bottom,0px)))}}
+body.modal-open .arj-footer,body:has(.arj-guide-backdrop:not(.closing)) .arj-footer{display:none}
+body.modal-open .app,body:has(.arj-guide-backdrop:not(.closing)) .app{overflow:hidden}
+
+/* Attached bottom bar (2026-12-26, user law: no floating pill). The
+   footer is a full-width bar flush with the bottom edge: panel
+   background, top border only, no radius, no shadow, no margin/gap.
+   --arj-bar is its exact height (8px pad + 46px icons + 5px + 14px
+   copy line + bottom pad incl. safe area + 1px border), and the
+   reserved strip equals it, so the content scroller ends exactly at
+   the bar's top border and nothing can slide under or cover it. */
+:root{--arj-bar:calc(74px + max(8px,env(safe-area-inset-bottom,0px)))}
+.arj-footer .arj-copy{line-height:14px}
+
+body{padding-bottom:var(--arj-bar)}
+.toast{bottom:calc(var(--arj-bar) + 10px)}
+.arj-guide-button{bottom:calc((var(--arj-bar) - 44px)/2)}
+.arj-footer .arj-copy{color:var(--text-2,#a7a7b3)}
+@media(max-width:560px){
+  body{padding-bottom:calc(var(--arj-bar) + 54px)}
+  .arj-guide-button{bottom:calc(var(--arj-bar) + 5px)}
+  .toast{bottom:calc(var(--arj-bar) + 64px)}
+}
+
+/* menu-open one-set (2026-12-26): bar hides while menu overlay open, one icon set */
+body:has(#main-menu:not([hidden])) .arj-footer{visibility:hidden}

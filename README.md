@@ -9,7 +9,6 @@
 
 TradeForge is a local trading journal and pre-trade risk calculator by A.R.J. It records trades, calculates performance, reviews discipline, and estimates position size within a defined risk limit.
 
-- GitHub: [github.com/ARJ-CODEX](https://github.com/ARJ-CODEX)
 - Repository: [github.com/ARJ-CODEX/tradeforge](https://github.com/ARJ-CODEX/tradeforge)
 
 On first run, the Dashboard shows three starting steps as buttons: set balance and risk limit, calculate position size, then log a trade. Only Symbol, Entry, Exit, and Size are required to record a trade.
@@ -17,23 +16,23 @@ On first run, the Dashboard shows three starting steps as buttons: set balance a
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.3 (2026-12-19)
+**Current version:** 1.2.4 (2026-12-26)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.3`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.4`)
 
-Version 1.2.3 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.2.4 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.3-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.3-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.3-linux-x86_64.AppImage` or `TradeForge-1.2.3-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
+| Android | `TradeForge-1.2.4-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.2.4-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.2.4-linux-x86_64.AppImage` or `TradeForge-1.2.4-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
+- No Pro checkout is configured in this release and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -50,7 +49,7 @@ Back inside TradeForge works immediately: it closes the open panel, sheet, or vi
 - Weekly Review using a Monday-to-today window
 - JSON backup and CSV import and export, including semicolon-delimited CSV with comma decimal separators
 - Complete user guide in the app and in [GUIDE.md](GUIDE.md)
-- Pro & Support section: Free includes every current feature; planned Pro features, license-key activation state, and sponsor/crypto placeholders are shown honestly with no checkout, price, or wallet configured yet
+- Pro & Support section: Free includes every current feature; planned Pro features and license-key activation state are shown honestly with no Pro checkout or price configured yet, and voluntary support goes through the coffee icon / official donate page (arj-donate.pages.dev)
 - Dark and light themes
 - Clear menu, Back and Close controls, keyboard navigation, and browser history support
 - Smooth animated interface with reduced-motion support
@@ -67,9 +66,9 @@ For any non-USD quote currency, in every market, an explicit USD conversion rate
 
 ## Pro and Support
 
-The free plan includes every feature that exists in TradeForge today; nothing current is locked or time-limited. TradeForge Pro is planned, not on sale yet: no price has been set, and this build contains no checkout, no sponsor link, and no crypto wallet address. The Pro & Support section in the app lists planned Pro features (monthly/yearly review reports, multiple account profiles, password-encrypted backups, broker CSV import presets, custom emotion/mistake tags) as planned, not available.
+The free plan includes every feature that exists in TradeForge today; nothing current is locked or time-limited. TradeForge Pro is planned, not on sale yet: no price has been set, and this build contains no Pro checkout. The Pro & Support section in the app lists planned Pro features (monthly/yearly review reports, multiple account profiles, password-encrypted backups, broker CSV import presets, custom emotion/mistake tags) as planned, not available.
 
-Entitlements and feature flags live in `core.js` (`FEATURE_CATALOG`, `FEATURE_FLAGS`, `PRO_CONFIG`): a planned feature becomes usable only when its release flag is on and a validated, issuer-verified entitlement stored on the device grants it. License-key format validation (`TF-PRO-XXXX-XXXX-XXXX-XXXX`) runs locally and never stores or transmits the key; because no license issuer is configured yet, activation is honestly closed and a well-formed key grants nothing. Sponsor and crypto entries are disabled placeholders until A.R.J supplies real values — do not send crypto to any address claiming to be TradeForge or A.R.J.
+Entitlements and feature flags live in `core.js` (`FEATURE_CATALOG`, `FEATURE_FLAGS`, `PRO_CONFIG`): a planned feature becomes usable only when its release flag is on and a validated, issuer-verified entitlement stored on the device grants it. License-key format validation (`TF-PRO-XXXX-XXXX-XXXX-XXXX`) runs locally and never stores or transmits the key; because no license issuer is configured yet, activation is honestly closed and a well-formed key grants nothing. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page (https://arj-donate.pages.dev) — do not send money or crypto to any other address or page claiming to be TradeForge or A.R.J.
 
 Pro would add record-keeping and reporting tools only. It does not provide trading signals, predictions, or financial advice, and it cannot improve or guarantee trading results.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.4] - 2026-12-26
+
+- Added the A.R.J link icons (GitHub, A.R.J apps home, and coffee donate) in the menu/sidebar and fixed bottom footer where the layout allows, with the official donate page for voluntary support.
+
 ## [1.2.3] - 2026-12-24
 
 - Removed remaining backdrop-filter blur for smooth 60 fps rendering on Linux and Android.

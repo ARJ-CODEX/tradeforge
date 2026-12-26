@@ -1,7 +1,7 @@
 {
   "name": "tradeforge",
   "productName": "TradeForge",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "TradeForge - trading journal & risk guard. Local-first, private.",
   "author": "A.R.J",
   "main": "main.js",
@@ -46,6 +46,8 @@
           "icon-maskable-512.png",
           "apple-touch-icon.png",
           "favicon.ico",
+          "arj-home.webp",
+          "arj-donate.webp",
           "manifest.json",
           "LICENSE"
         ]

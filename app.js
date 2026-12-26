@@ -1551,7 +1551,7 @@ $("main-menu").addEventListener("keydown", (event) => {
   // Tab leaves the menu: close it instead of leaving an expanded menu
   // open behind focus elsewhere. Focus moves on naturally.
   if (event.key === "Tab") { closeMenu(false); return; }
-  const items = [...$("main-menu").querySelectorAll("button")];
+  const items = [...$("main-menu").querySelectorAll("button, .arj-links a")];
   const index = items.indexOf(document.activeElement);
   let next = null;
   if (event.key === "ArrowDown") next = items[(index + 1) % items.length];
