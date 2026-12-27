@@ -1,5 +1,65 @@
 # Changelog
 
+## [1.3.6] - 2026-12-27
+
+- Back law for the chart lightbox: browser/Android Back and in-app Back now close the open chart viewer first (same-hash history entry), instead of navigating behind it, cancelling an edit, or asking to exit. Closing the viewer from its own controls consumes that history entry.
+- In-app guide Markdown: the download table renders as a real table, [text](url) links render as links (official A.R.J pages and repository files only), HTML comment markers are no longer shown as text, and bare official URLs are linked without swallowing sentence punctuation.
+- Deleted mid-edit: deleting the trade being edited warns when unsaved edit changes would be discarded (Undo restores the saved trade, not the unsaved edit); a trade deleted in another tab keeps the typed draft and its chart images as a new-trade draft; submitting an edit whose trade no longer exists never resurrects it or claims an update and resets the editor to an honest new-trade draft.
+- Service worker cache updated.
+
+## [1.3.5] - 2026-12-27
+
+- Chart images open in an in-app lightbox (previous/next, arrow keys, Escape, backdrop close, focus return) from both the journal thumbnails and the attachment preview; the old data-URL new-window links were dead in the desktop/Android shells.
+- Saving or cancelling an edit now resets the whole trade form, so the edited trade's quote currency and conversion rate (and symbol, market, contract, emotion, date) can no longer contaminate the next new trade. Repeat new-trade logging still keeps those fields.
+- Service worker cache updated.
+
+## [1.3.4] - 2026-12-27
+
+- Yearly report: the Year field now actually selects the year (the pre-filled Month field no longer overwrites it).
+- Equity chart: keyboard navigation starts from the last point that the slider value reports, Up/Down arrows work like Right/Left, and the inspected point is always drawn on the line even in large downsampled journals.
+- Contrast: brand accent and negative stat text use the AA negative token in both themes, light-theme secondary text darkened, and the light-theme gold focus outline meets non-text contrast.
+- Closing/reloading now warns for every unsaved draft field (direction, market, date, contract, custom-tag and checklist inputs, profile rename), matching the profile-switch guard.
+- Windows package: the build script now produces the documented `TradeForge-<version>-windows-x64.zip` (it previously built a portable executable while the docs promised a zip); desktop Electron updated from end-of-life 33 to 45.
+- Service worker cache updated.
+
+## [1.3.3] - 2026-12-27
+
+- CSV import appends trades without touching the unsaved trade draft or in-progress edit; replace-style imports state in their confirmation that the draft will be discarded.
+- Profile switching now treats every draft field (costs, MAE/MFE, quote conversion, emotion, mistake chips, market, direction, contract, date, custom-tag and checklist inputs) as unsaved work, and discarding resets all of them so nothing leaks into another profile.
+- Equity chart: plotted points keep their original spacing so the keyboard marker sits on the drawn line, a single point is centered, axis value/date labels are drawn, empty state clears stale navigation, and the canvas exposes slider semantics with the current point.
+- Light-theme text colors (gold, negative red, gradient buttons, heatmap extremes, footer) now meet WCAG AA contrast.
+- Downloaded HTML report contains exactly the same tables and summary rows as the on-screen/print report.
+- Service worker cache updated.
+
+## [1.3.2] - 2026-12-27
+
+- Re-clicking Edit on the trade already being edited now asks before discarding unsaved changes.
+- Switching, creating, or deleting a profile clears the whole trade draft after the discard confirmation, so nothing typed in one profile can be saved into another.
+- Print/save-as-PDF no longer truncates long reports to one screen; the full report paginates.
+- Equity chart keyboard navigation reaches every trade (not only plotted samples), announces points via a live region, supports PageUp/PageDown, and resets on profile change.
+- Service worker cache updated.
+
+## [1.3.1] - 2026-12-27
+
+- Unsaved new-trade drafts now ask before Edit or profile deletion discards them.
+- Equity chart is keyboard-inspectable with arrow keys and a spoken point summary.
+- Print/save-as-PDF always regenerates the current report and only reports success when printing actually starts; changing month/year invalidates the old report.
+- Desktop A.R.J apps and donate link icons now open in the browser like the GitHub icon.
+- CSV import accepts tab-delimited files, rejects duplicate mapped columns, reports rows wider than the header instead of dropping extra cells, neutralizes BOM-prefixed formulas on export, and round-trips mistake tags containing a pipe character.
+- Multi-tab sync warns when the trade being edited changed in another tab and asks before overwriting it.
+- Service worker cache updated.
+
+## [1.3.0] - 2026-12-27
+
+- Chart screenshot attachments per trade, stored locally: up to 3 images, resized on-device with explicit size caps and honest rejection when an image cannot fit. Included in JSON backups, excluded from CSV.
+- Multiple account profiles (up to 8) with separate journals, balances, risk limits, custom tags, and daily checklists. Existing data migrates into a Main account profile; profile switch/create/rename/delete never mixes or silently deletes another profile.
+- Calendar heatmap of daily profit/loss and trade count, custom emotion/mistake tags, monthly/yearly review reports with print/save-as-PDF and downloadable HTML, generic CSV import layouts, password-encrypted backups (AES-GCM + PBKDF2), MAE/MFE with planned-vs-actual R distribution, and a daily checklist with day note. All included free.
+- Service worker cache updated.
+
+## [1.2.5] - 2026-12-27
+
+- Removed the standalone author-credit text from the interface; the © A.R.J line under the A.R.J link icons remains. Service worker cache updated.
+
 ## [1.2.4] - 2026-12-26
 
 - Added the A.R.J link icons (GitHub, A.R.J apps home, and coffee donate) in the menu/sidebar and fixed bottom footer where the layout allows, with the official donate page for voluntary support.

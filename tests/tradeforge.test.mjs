@@ -118,7 +118,7 @@ test("CSV export quotes fields and neutralizes spreadsheet formulas", () => {
   assert.equal(roundTrip.trades[0].notes, "@SUM(A1:A2), \"quoted\"\nnext");
 });
 
-test("CSV import validates rows, allowlists tags, and dedupes against existing data", () => {
+test("CSV import validates rows, keeps safe custom tags, and dedupes against existing data", () => {
   const csv = [
     "date,market,symbol,direction,setup,entry,stop,target,exit,size,contract,emotion,mistakes,notes",
     '2026-12-14,forex,USDJPY,short,"range, fade",150,151,148,149,0.1,100000,focused,FOMO|Injected,"note, with comma"',
@@ -128,7 +128,7 @@ test("CSV import validates rows, allowlists tags, and dedupes against existing d
   const first = Core.parseCsvTrades(csv, { settings: { balance: 10000, riskLimit: 2 }, snapshotBalance: true });
   assert.equal(first.trades.length, 1);
   assert.equal(first.rejected.length, 2);
-  assert.deepEqual(first.trades[0].mistakes, ["FOMO"]);
+  assert.deepEqual(first.trades[0].mistakes, ["FOMO", "Injected"]); // safe custom tag kept
   const second = Core.parseCsvTrades(csv, {
     existingFingerprints: first.trades.map(Core.tradeFingerprint),
   });
@@ -280,7 +280,7 @@ test("PWA and Electron hardening contracts are present", () => {
   const manifest = JSON.parse(read("manifest.json"));
   const electron = read("desktop/main.js");
   const desktopPackage = JSON.parse(read("desktop/package.json"));
-  assert.match(sw, /tradeforge-v14/);
+  assert.match(sw, /tradeforge-v22/);
   assert.match(sw, /response\.status !== 200/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.equal(manifest.lang, "en");
@@ -608,25 +608,18 @@ test("attribution names only A.R.J and shows the repository address", () => {
   }
 });
 
-test("Pro catalog keeps every released feature free and planned Pro locked", () => {
-  const released = Core.FEATURE_CATALOG.filter((feature) => feature.released);
-  assert.ok(released.length >= 7);
-  for (const feature of released) {
+test("Pro catalog: every feature including 1.3.0 additions is free and released", () => {
+  assert.ok(Core.FEATURE_CATALOG.length >= 16);
+  for (const feature of Core.FEATURE_CATALOG) {
     assert.equal(feature.tier, "free", feature.id);
+    assert.equal(feature.released, true, feature.id);
     assert.equal(Core.hasFeature(feature.id), true, feature.id);
     assert.equal(Core.hasFeature(feature.id, Core.FREE_ENTITLEMENT), true, feature.id);
   }
-  const planned = Core.FEATURE_CATALOG.filter((feature) => feature.tier === "pro");
-  assert.ok(planned.length >= 4);
-  for (const feature of planned) {
-    assert.equal(feature.released, false, feature.id);
-    assert.equal(Core.hasFeature(feature.id), false, feature.id);
-    // Even a verified entitlement cannot unlock an unreleased feature.
-    assert.equal(Core.hasFeature(feature.id, {
-      tier: "pro", status: "active", issuerVerified: true,
-      features: [feature.id], activatedAt: "2026-12-16", expiresAt: null,
-      keyFingerprint: "test-fingerprint",
-    }), false, feature.id);
+  for (const id of ["chart-attachments", "multi-account", "calendar-heatmap",
+    "advanced-reports", "encrypted-backup", "broker-import-presets",
+    "custom-taxonomy", "mae-mfe", "daily-checklist"]) {
+    assert.equal(Core.hasFeature(id), true, id);
   }
   assert.equal(Core.hasFeature("does-not-exist"), false);
   assert.equal(new Set(Core.FEATURE_CATALOG.map((f) => f.id)).size, Core.FEATURE_CATALOG.length);
@@ -640,7 +633,8 @@ test("entitlement state validation rejects tampered, unverified, and expired rec
   };
   const normalized = Core.normalizeEntitlement(valid, new Date(2026, 11, 16));
   assert.equal(normalized.tier, "pro");
-  assert.deepEqual(normalized.features, ["advanced-reports"]); // free/unknown ids dropped, deduped
+  // advanced-reports is free since 1.3.0, so no paid feature ids remain to grant.
+  assert.deepEqual(normalized.features, []);
   for (const raw of [
     null, "pro", [], { ...valid, tier: "free" }, { ...valid, status: "trial" },
     { ...valid, issuerVerified: false }, { ...valid, issuerVerified: "true" },
@@ -853,7 +847,7 @@ test("multi-tab commits cannot clobber or resurrect deleted data", () => {
   // A clear()/delete-all in another tab (event.key === null) must sync.
   assert.match(app, /event\.key !== null/);
   // Partial writes roll both keys back; success toasts follow the commit.
-  assert.match(app, /Partial write: restore both keys/);
+  assert.match(app, /Partial write: restore every key/);
   assert.ok(app.indexOf('commitState(previousTrades, null,') <
     app.indexOf('toast(`Updated ${result.trade.symbol}'), "edit success toast after commit");
 });
@@ -893,7 +887,7 @@ test("guide is modal for keys and focus; menu and history behave", () => {
 
 test("service worker tolerates missing binary icons and stays in scope", () => {
   const sw = read("sw.js");
-  assert.match(sw, /tradeforge-v14/);
+  assert.match(sw, /tradeforge-v22/);
   assert.match(sw, /CORE_ASSETS/);
   assert.match(sw, /OPTIONAL_ASSETS/);
   assert.match(sw, /Promise\.allSettled\(OPTIONAL_ASSETS/);

@@ -4,7 +4,7 @@
    successful same-origin GET responses inside this worker's scope are
    cached, and only this app's own caches are ever deleted: other apps on
    the same origin keep their caches and requests untouched. */
-const CACHE = "tradeforge-v14";
+const CACHE = "tradeforge-v22";
 const CACHE_PREFIX = "tradeforge-";
 // Required shell: installation must not succeed without these.
 const CORE_ASSETS = ["./", "index.html", "style.css", "core.js", "app.js", "guide.js", "locale-en.js", "icon.svg", "manifest.json"];

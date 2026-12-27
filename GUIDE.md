@@ -1,6 +1,6 @@
 # TradeForge User Guide
 
-TradeForge is a local trading journal and pre-trade risk calculator by A.R.J.
+TradeForge is a local trading journal and pre-trade risk calculator from A.R.J.
 It records trades, calculates performance, and reviews discipline. It does not
 provide financial advice and does not place trades.
 
@@ -9,17 +9,17 @@ Repository: https://github.com/ARJ-CODEX/tradeforge
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.4 (2026-12-26)
+**Current version:** 1.3.6 (2026-12-27)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.2.4`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/tradeforge/releases) (tag `v1.3.6`)
 
-Version 1.2.4 is a native release by A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
+Version 1.3.6 is a native release from A.R.J for Android, Windows, and Linux. There is no Web/PWA release.
 
 | Platform | Availability | Install |
 | --- | --- | --- |
-| Android | `TradeForge-1.2.4-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
-| Windows x64 | `TradeForge-1.2.4-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
-| Linux x64 | `TradeForge-1.2.4-linux-x86_64.AppImage` or `TradeForge-1.2.4-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
+| Android | `TradeForge-1.3.6-android.apk`, signed with the A.R.J Android release key | Install the APK on Android. |
+| Windows x64 | `TradeForge-1.3.6-windows-x64.zip`, unsigned | Unzip and run the executable inside. Windows SmartScreen may warn because no trusted Windows code-signing certificate is configured. |
+| Linux x64 | `TradeForge-1.3.6-linux-x86_64.AppImage` or `TradeForge-1.3.6-linux-amd64.deb`, unsigned | Make the AppImage executable and run it, or install the deb package. |
 
 ### Verify before installing
 
@@ -45,6 +45,11 @@ to the Journal until there is data to show.
    Size are required (marked *); emotion and mistake tags are optional.
 4. Review the Dashboard, Analytics, and Weekly Review regularly.
 5. Export a JSON backup from Settings and keep it somewhere safe.
+6. Optional: create more account profiles in Settings (for example a swing
+   account and a day-trading account). Each profile has its own journal,
+   balance, risk limit, custom tags, and daily checklists. Switch with the
+   Account profile selector under the tabs; switching never mixes or
+   deletes another profile's data.
 
 ## Dashboard
 
@@ -54,6 +59,11 @@ to the Journal until there is data to show.
 - The tiltmeter watches your latest 10 trades by date. A trade counts as a
   rule break when it has a mistake tag or its planned risk exceeded the risk
   limit recorded with that trade.
+- The daily checklist and day note belong to the active profile and the
+  selected date. Add your own pre-trade checks, tick them off, and save a
+  note about the day. A day holds at most 20 items and a profile stores at
+  most 730 checklist days; hitting a limit is reported, never silently
+  deleted to make room.
 
 ## Journal: add, edit, duplicate, delete
 
@@ -96,6 +106,20 @@ to the Journal until there is data to show.
   Undo. Cancelling an edit with unsaved changes asks before discarding.
 - Filter by market, result, or symbol. Large journals render in pages of 100
   trades; use "Show more trades" to load the next page.
+- Custom emotion and mistake tags: add your own tags under the trade form.
+  Tags belong to the active profile (at most 30 of each kind). Removing a
+  tag from the list never rewrites trades that already use it.
+- MAE/MFE (optional, under the expandable section): the largest unrealized
+  loss/profit while the trade was open, in USD. Leave empty if you did not
+  record them; empty is excluded from averages, never treated as zero.
+- Chart screenshots: attach up to 3 PNG, JPEG, WebP, or GIF images per
+  trade. Large images are resized on this device before saving (at most
+  350 KB each and 700 KB total stored per trade). An image that cannot fit
+  is rejected with a message instead of being silently dropped. Images are
+  stored locally with the trade, shown as thumbnails in the journal (tap one to view it full-size in the app; Back or Escape closes the viewer first), and
+  included in JSON backups. They are not included in CSV exports. Local
+  storage is limited, so many large screenshots can fill it; export a
+  backup and remove images if a save reports storage is full.
 - A future-dated trade asks for confirmation before saving. Weekly Review
   excludes future trades.
 
@@ -149,6 +173,14 @@ to the Journal until there is data to show.
   results and are not financial advice.
 - Performance tables by day of week, market, top symbols, and setup. Setup
   names are matched case-insensitively.
+- The calendar heatmap shows each day's net profit/loss and trade count for
+  the selected month; use Prev/Next to browse. Color intensity is relative
+  to the largest daily move in that month, and every cell also carries the
+  exact numbers as text.
+- Planned vs actual R: planned R is target distance divided by stop
+  distance (before costs) for trades that record both; actual R is net of
+  recorded costs. The distribution table buckets actual R, and average
+  MAE/MFE are shown with their sample sizes.
 
 ## Weekly Review
 
@@ -157,29 +189,53 @@ to the Journal until there is data to show.
   frequent mistakes for the same window.
 - The share button downloads a PNG weekly summary card. Check the numbers
   before sharing; the card contains your weekly performance.
+- Monthly/yearly review report: choose the period and press Generate
+  report. It covers the active profile only and includes summary metrics,
+  daily totals, emotion and setup performance, frequent mistakes, and the
+  R distribution. Print / save as PDF opens your device print dialog; if
+  printing is unavailable in the app shell, download the HTML report and
+  print it from a browser.
 
 ## Import and export
 
-- JSON backup export contains settings and trades. JSON import replaces the
-  journal (and settings, when present) after confirmation. Import only files
-  you trust; every trade is validated and profit and loss is recomputed.
+- JSON backup export contains every account profile (journals, settings,
+  custom tags, checklists, and chart images). Importing a full backup
+  replaces all profiles after a confirmation that states the counts.
+  Importing an older single-journal backup replaces only the active
+  profile; other profiles stay untouched. Import only files you trust;
+  every trade is validated and profit and loss is recomputed.
+- Encrypted backup: set a password of at least 8 characters in Settings
+  (twice) and press Encrypted backup. The file is encrypted on this device
+  with AES-GCM and a PBKDF2-derived key. The password is never stored or
+  sent anywhere and cannot be recovered if forgotten. To import, enter the
+  password in Settings first, then import the file; a wrong password or a
+  changed file imports nothing and says so.
 - CSV export is spreadsheet-safe: fields are quoted and text that could be
   interpreted as a formula is neutralized, while negative numbers stay numeric.
-- CSV import appends after confirmation, skips invalid and duplicate rows,
-  and reports how many were skipped. Required columns: date, market, symbol,
-  direction, entry, exit, size. Optional columns match the export headers,
-  including the itemized spreadCost, slippageCost, and fundingCost columns
-  (spread, slippage, and funding are also accepted). Older exports without
-  those columns import with zero for the missing costs. Semicolon-delimited
-  files with comma decimal separators are also accepted, including in the
-  cost and conversion-rate columns.
-- Import files are limited to 25 MB and 20,000 trades.
+- CSV import appends to the active profile only, after confirmation, skips
+  invalid and duplicate rows, and reports how many were skipped. Choose a
+  generic layout in Settings (auto-detect, standard journal, statement
+  layout with open/close time/type/volume/price, fills layout, or
+  spreadsheet journal) and the market for files without a market column.
+  Common column aliases are recognized (for example instrument/pair for
+  symbol, volume/quantity for size, commission for fees, swap for funding).
+  Dates may be YYYY-MM-DD, YYYY.MM.DD with a time, or day-first
+  DD/MM/YYYY. Negative statement commissions and swaps are recorded as
+  cost magnitudes. Semicolon-delimited files with comma decimal separators
+  are also accepted. Optional columns match the export headers, including
+  spreadCost, slippageCost, fundingCost, mae, and mfe.
+- Import files are limited to 25 MB and 20,000 trades per profile. An
+  import that would exceed a limit imports nothing and deletes nothing to
+  make room.
 
 ## Settings, navigation, and accessibility
 
-- Settings holds balance, risk limit, theme, local storage information, and
-  backup controls. Changing the theme previews it; Cancel or Back discards
-  unsaved settings, including the theme preview.
+- Settings holds the active profile's balance, risk limit, theme, profile
+  create/rename/delete controls, local storage information, and backup
+  controls. Deleting a profile asks first and states exactly what will be
+  removed; other profiles are not touched, and the last remaining profile
+  cannot be deleted. Changing the theme previews it; Cancel or Back
+  discards unsaved settings, including the theme preview.
 - Use the tabs, the main menu (arrow keys work inside it; Tab closes it),
   Back buttons, and browser or Android back. Back from a directly opened
   section link returns to the Dashboard instead of leaving the app. Escape
@@ -200,11 +256,12 @@ Open "Pro & Support" from the tabs or the main menu.
   and offline use — is included in Free. Nothing you use now is locked,
   time-limited, or removed if you never pay.
 - **Pro is planned, not on sale yet.** No price has been set and there is
-  no checkout in this build. Planned Pro features (monthly/yearly review
-  reports, multiple account profiles, password-encrypted backups, broker
-  CSV import presets, and custom emotion/mistake tags) are listed in the
-  app as "Planned" so the direction is clear; they are not built yet and
-  no release date is promised.
+  no checkout in this build. The tools previously listed as planned Pro —
+  monthly/yearly review reports, multiple account profiles,
+  password-encrypted backups, generic CSV import layouts, and custom
+  emotion/mistake tags — are built and included free, together with chart
+  attachments, the calendar heatmap, MAE/MFE, and the daily checklist. No
+  paid features are planned right now.
 - Pro would add record-keeping and reporting tools only. It does not
   provide trading signals, predictions, or financial advice, and it
   cannot improve or guarantee trading results. Paying for software does
@@ -228,8 +285,9 @@ Open "Pro & Support" from the tabs or the main menu.
 
 ## Data safety
 
-- Data is stored locally in the current browser or app profile. Web, desktop,
-  and Android storage are separate unless you export and import.
+- Data for all account profiles is stored locally in the current browser
+  or app profile. Web, desktop, and Android storage are separate unless you
+  export and import.
 - If storage is full or blocked, TradeForge reports the failure and rolls the
   change back instead of claiming a save that a reload would lose. A partial
   write is rolled back in storage as well, and blocked storage shows a

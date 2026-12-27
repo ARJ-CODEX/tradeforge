@@ -9,6 +9,8 @@ const { pathToFileURL } = require("url");
 const EXTERNAL_ALLOWLIST = new Map([
   ["github.com", ["/ARJ-CODEX", "/ARJ-CODEX/tradeforge"]],
   ["arj-codex.github.io", ["/tradeforge", "/tradeforge/"]],
+  ["arj-apps.pages.dev", ["/"]],
+  ["arj-donate.pages.dev", ["/"]],
 ]);
 
 function isAllowedExternal(urlValue) {

@@ -64,6 +64,12 @@
       <button class="tab-btn" id="tab-pro" data-view="pro" role="tab" aria-selected="false" aria-controls="view-pro" tabindex="-1">⭐ Pro &amp; Support</button>
     </nav>
 
+    <div class="profile-bar panel">
+      <label for="profile-select">Account profile</label>
+      <select id="profile-select" aria-label="Active account profile"></select>
+      <span class="profile-summary" id="profile-summary" aria-live="polite"></span>
+    </div>
+
     <!-- ======= Dashboard ======= -->
     <section class="view active" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
       <div class="panel getting-started" id="getting-started" hidden>
@@ -86,8 +92,8 @@
 
       <div class="panel" id="equity-panel">
         <h3 class="panel-title">Equity curve — cumulative P&L</h3>
-        <canvas id="equity-canvas" class="chart" height="220" role="img" aria-label="Equity curve chart" aria-describedby="equity-summary"></canvas>
-        <p class="chart-summary" id="equity-summary"></p>
+        <canvas id="equity-canvas" class="chart" height="220" tabindex="0" role="slider" aria-label="Equity curve chart. Use Left and Right arrow keys to inspect data points, PageUp and PageDown to jump 10 points, Home and End for the first and last point." aria-describedby="equity-summary"></canvas>
+        <p class="chart-summary" id="equity-summary" aria-live="polite"></p>
         <p class="chart-empty" id="equity-empty">The equity curve appears after the first recorded trade.</p>
       </div>
 
@@ -103,6 +109,24 @@
           </div>
         </div>
         <p class="insight" id="tilt-insight"></p>
+      </div>
+      <div class="panel" id="checklist-panel">
+        <h3 class="panel-title">Daily checklist &amp; note</h3>
+        <div class="form-row checklist-controls">
+          <label>Date <input type="date" id="checklist-date" /></label>
+          <label class="notes-label">New checklist item
+            <input type="text" id="checklist-new" maxlength="120" placeholder="e.g. Reviewed risk limits before trading" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-small" id="checklist-add">Add item</button>
+        </div>
+        <ul class="checklist" id="checklist-items"></ul>
+        <p class="list-empty" id="checklist-empty">No checklist items for this day yet. Add your own pre-trade checks; they stay in this account profile.</p>
+        <label class="checklist-note-label">Day note
+          <textarea id="checklist-note" maxlength="1000" rows="3" placeholder="What mattered today? Market conditions, discipline, lessons…"></textarea>
+        </label>
+        <div class="editor-actions">
+          <button type="button" class="btn btn-primary btn-small" id="checklist-save-note">Save day note</button>
+        </div>
       </div>
     </section>
 
@@ -143,6 +167,22 @@
         <h3 class="panel-title">Performance by setup</h3>
         <div class="table-scroll" tabindex="0" aria-label="Performance by setup table"><table class="analytics-table" id="tbl-setups"><caption>Performance by setup</caption></table></div>
         <p class="list-empty" id="setups-empty">Tag trades with a setup name (e.g. "breakout") in the journal to unlock this table.</p>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">Calendar heatmap — daily P&amp;L</h3>
+        <div class="heatmap-controls">
+          <button type="button" class="btn btn-ghost btn-small" id="heatmap-prev" aria-label="Previous month">← Prev</button>
+          <strong id="heatmap-title" aria-live="polite"></strong>
+          <button type="button" class="btn btn-ghost btn-small" id="heatmap-next" aria-label="Next month">Next →</button>
+        </div>
+        <div class="heatmap-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+        <div class="heatmap" id="heatmap" role="grid" aria-label="Calendar heatmap of daily profit and loss"></div>
+        <p class="hint-line" id="heatmap-summary"></p>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">Planned vs actual R · MAE / MFE</h3>
+        <p class="hint-line" id="r-distribution-note"></p>
+        <div class="table-scroll" tabindex="0" aria-label="R multiple distribution table"><table class="analytics-table" id="tbl-rdist"><caption>R multiple distribution</caption></table></div>
       </div>
       </div>
     </section>
@@ -190,6 +230,15 @@
           <label>Slippage cost (USD, optional) <input type="number" id="t-slippage" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
           <label>Funding / other (USD, optional) <input type="number" id="t-funding" step="any" min="0" value="0" lang="en" dir="ltr" inputmode="decimal"></label>
           </div>
+          <div class="form-row">
+            <label>MAE — worst adverse move (USD, optional)
+              <input type="number" id="t-mae" step="any" min="0" placeholder="Max unrealized loss" lang="en" dir="ltr" inputmode="decimal">
+            </label>
+            <label>MFE — best favorable move (USD, optional)
+              <input type="number" id="t-mfe" step="any" min="0" placeholder="Max unrealized profit" lang="en" dir="ltr" inputmode="decimal">
+            </label>
+          </div>
+          <p class="field-help">MAE/MFE are the largest unrealized loss/profit while the trade was open, in USD. Leave empty if you did not record them; empty is never treated as zero in averages.</p>
         <div class="form-row" id="t-fx-row">
           <label>Quote currency
             <input type="text" id="t-quote" value="USD" maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="t-fx-help" />
@@ -224,6 +273,24 @@
         <div class="form-row chips-row">
           <span class="chips-label">Mistakes:</span>
           <span class="chips" id="t-mistakes"></span>
+        </div>
+        <div class="form-row tag-add-row">
+          <label>New custom emotion tag
+            <input type="text" id="custom-emotion" maxlength="24" placeholder="e.g. Calm focus" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-small tag-add-btn" id="add-emotion-tag">Add emotion</button>
+          <label>New custom mistake tag
+            <input type="text" id="custom-mistake" maxlength="40" placeholder="e.g. Late entry" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-small tag-add-btn" id="add-mistake-tag">Add mistake</button>
+        </div>
+        <p class="field-help">Custom tags belong to the active account profile. Removing a tag from the list never rewrites trades that already use it.</p>
+        <div class="attachment-row">
+          <label class="attachment-label">Chart screenshots (optional, stored locally)
+            <input type="file" id="t-attachments" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+          </label>
+          <p class="field-help" id="attachment-help">Up to 3 images per trade. Large images are resized on this device before saving (max 350 KB each stored); if an image still cannot fit, it is rejected with a message instead of being silently dropped. Images stay in local storage and in JSON backups, not in CSV exports.</p>
+          <div class="attachment-preview" id="attachment-preview" aria-live="polite"></div>
         </div>
         <div class="live-calc" id="live-calc" aria-live="polite"></div>
         <div class="editor-actions">
@@ -348,8 +415,27 @@
         <p class="list-empty" id="mistake-empty">No mistakes tagged yet — keep it that way! 🛡</p>
       </div>
       </div>
+      <div class="panel" id="report-panel">
+        <h3 class="panel-title">Monthly / yearly review report</h3>
+        <div class="form-row report-controls">
+          <label>Period
+            <select id="report-kind">
+              <option value="month">Monthly</option>
+              <option value="year">Yearly</option>
+            </select>
+          </label>
+          <label>Month <input type="month" id="report-month" /></label>
+          <label>Year <input type="number" id="report-year" min="1970" max="2100" step="1" lang="en" dir="ltr" inputmode="numeric" /></label>
+        </div>
+        <div class="io-row">
+          <button type="button" class="btn btn-primary btn-small" id="report-generate">Generate report</button>
+          <button type="button" class="btn btn-ghost btn-small" id="report-print">Print / save as PDF</button>
+          <button type="button" class="btn btn-ghost btn-small" id="report-download">Download report (HTML)</button>
+        </div>
+        <p class="hint-line">The report covers the active account profile only. Print opens your device print dialog, where you can save as PDF; if printing is unavailable in the app shell, download the HTML report instead.</p>
+        <div id="report-output" aria-live="polite"></div>
+      </div>
     </section>
-
 
     <!-- ======= Pro & Support ======= -->
     <section class="view" id="view-pro" role="tabpanel" aria-labelledby="tab-pro" tabindex="0">
@@ -360,7 +446,7 @@
         <p class="pro-plan-line"><span class="pro-badge" id="pro-plan-badge">Free</span>
           <span id="pro-plan-summary">You are on the free plan. Every feature that exists in TradeForge today is included in Free — nothing you use now is locked or time-limited.</span></p>
         <p class="hint-line" id="pro-entitlement-detail" aria-live="polite"></p>
-        <p class="hint-line">TradeForge Pro is planned, not on sale yet. No price has been set and there is no checkout in this build. Pro would add record-keeping and reporting tools only: it does not provide trading signals, predictions, or financial advice, and it cannot improve or guarantee trading results.</p>
+        <p class="hint-line">TradeForge Pro is planned, not on sale yet. No price has been set and there is no checkout in this build. Monthly/yearly reports, multiple account profiles, password-encrypted backups, generic CSV import layouts, custom tags, chart attachments, the calendar heatmap, MAE/MFE, and the daily checklist are already included free in this version. Any future Pro would add record-keeping and reporting tools only: it does not provide trading signals, predictions, or financial advice, and it cannot improve or guarantee trading results.</p>
       </div>
 
       <div class="panel">
@@ -369,8 +455,8 @@
       </div>
 
       <div class="panel">
-        <h3 class="panel-title">Planned Pro — in development, not available yet</h3>
-        <p class="hint-line">These are planned features. They are not built yet, cannot be bought yet, and are listed so you can see the direction honestly — not as a promise of a release date.</p>
+        <h3 class="panel-title">Planned Pro</h3>
+        <p class="hint-line">No paid features are planned right now: the reporting and record-keeping tools that were previously listed as planned Pro are built and included free above. If that changes, this section will say so honestly before anything is sold.</p>
         <ul class="pro-feature-list" id="pro-planned-list"></ul>
       </div>
 
@@ -401,8 +487,7 @@
 
     <footer class="footer">
       <p>
-        By A.R.J
-        · Local browser storage with exportable backups
+        Local browser storage with exportable backups
       </p>
     </footer>
 
@@ -432,17 +517,75 @@
       </div>
       <p class="hint-line" id="settings-help">The Risk Gate warns above this limit and caps risk at 10%. Journal data is stored locally in this browser/app profile; export a backup before clearing site or app data. Web, desktop, and Android storage are separate unless you export and import.</p>
       <p class="hint-line" id="storage-info" aria-live="polite"></p>
+      <h3 class="panel-title">Account profiles</h3>
+      <p class="hint-line">Each profile has its own journal, balance, risk limit, custom tags, and daily checklists. Switching profiles never mixes or deletes another profile's data.</p>
+      <div class="settings-grid">
+        <label>Active profile name
+          <input type="text" id="profile-name" maxlength="40" />
+        </label>
+        <label>New profile name
+          <input type="text" id="profile-new-name" maxlength="40" placeholder="e.g. Swing account" />
+        </label>
+      </div>
+      <div class="io-row">
+        <button type="button" class="btn btn-ghost btn-tiny" id="profile-rename">Rename active profile</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="profile-create">Create profile</button>
+        <button type="button" class="btn btn-ghost btn-tiny danger" id="profile-delete">Delete active profile…</button>
+      </div>
+      <p class="hint-line" id="profile-info" aria-live="polite"></p>
       <h3 class="panel-title">Backup &amp; restore your data</h3>
+      <p class="hint-line">JSON backup contains every account profile. Importing a full backup replaces all profiles after confirmation; importing an older single-journal backup or a CSV changes only the active profile, and the confirmation says so.</p>
+      <div class="settings-grid">
+        <label>CSV import layout
+          <select id="import-preset">
+            <option value="auto">Auto-detect layout</option>
+            <option value="standard">Standard journal columns</option>
+            <option value="statement">Statement layout (open/close time, type, volume, price)</option>
+            <option value="fills">Fills layout (time, pair, side, quantity)</option>
+            <option value="journal">Spreadsheet journal (trade date, instrument)</option>
+          </select>
+        </label>
+        <label>Market for CSV files without a market column
+          <select id="import-market">
+            <option value="crypto">Crypto</option>
+            <option value="forex">Forex</option>
+            <option value="stocks">Stocks</option>
+          </select>
+        </label>
+        <label>Backup password (encrypted export / import)
+          <input type="password" id="backup-password" maxlength="256" autocomplete="new-password" />
+        </label>
+        <label>Repeat backup password (encrypted export)
+          <input type="password" id="backup-password-confirm" maxlength="256" autocomplete="new-password" />
+        </label>
+      </div>
+      <p class="hint-line">Encrypted backups use AES-GCM with a key derived from your password on this device. The password is never stored or sent anywhere, and there is no recovery if you forget it. For an encrypted import, enter its password above first.</p>
       <div class="io-row">
         <button type="button" class="btn btn-ghost btn-tiny" id="export-json">⬇ Backup JSON</button>
         <button type="button" class="btn btn-ghost btn-tiny" id="import-json">⬆ Import JSON / CSV</button>
-        <button type="button" class="btn btn-ghost btn-tiny" id="export-csv">⬇ Export CSV</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="export-csv">⬇ Export CSV (active profile)</button>
+        <button type="button" class="btn btn-ghost btn-tiny" id="export-encrypted">⬇ Encrypted backup</button>
         <button type="button" class="btn btn-ghost btn-tiny" id="download-preserved-backup" hidden>⬇ Download preserved unreadable-data copy</button>
-        <input type="file" id="import-file" accept=".json,.csv" hidden />
+        <input type="file" id="import-file" accept=".json,.csv,.tfbackup" hidden />
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost btn-small" id="settings-cancel">Cancel</button>
         <button type="button" class="btn btn-primary btn-small" id="settings-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-lightbox" id="chart-lightbox" hidden>
+    <div class="chart-lightbox-card" role="dialog" aria-modal="true" aria-labelledby="chart-lightbox-title">
+      <div class="chart-lightbox-head">
+        <h2 id="chart-lightbox-title">Chart image</h2>
+        <button class="icon-btn" id="chart-lightbox-close" type="button" aria-label="Close chart image">✕</button>
+      </div>
+      <img id="chart-lightbox-img" alt="" />
+      <p class="chart-lightbox-caption" id="chart-lightbox-caption" aria-live="polite"></p>
+      <div class="chart-lightbox-actions">
+        <button class="btn btn-ghost btn-small" id="chart-lightbox-prev" type="button">← Previous</button>
+        <button class="btn btn-ghost btn-small" id="chart-lightbox-next" type="button">Next →</button>
       </div>
     </div>
   </div>

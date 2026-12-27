@@ -39,6 +39,16 @@
   const MAX_FEES = 1e12;
   const MAX_CONVERSION_RATE = 1e9;
   const MAX_PNL = 1e15;
+  const MAX_PROFILES = 8;
+  const MAX_CUSTOM_TAGS = 30;
+  const MAX_TRADE_TAGS = 12;
+  const MAX_ATTACHMENTS_PER_TRADE = 3;
+  // Stored (post-downscale) attachment budget. Local storage is small and
+  // shared, so caps are explicit and enforced before a save is claimed.
+  const MAX_ATTACHMENT_BYTES = 350 * 1024;
+  const MAX_ATTACHMENT_TOTAL_BYTES = 700 * 1024;
+  const MAX_CHECKLIST_DAYS = 730;
+  const MAX_CHECKLIST_ITEMS = 20;
 
   const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const finite = (value) => {
@@ -102,6 +112,29 @@
     return `tf-${Date.now().toString(36)}-${random}${seed ? `-${seed}` : ""}`.slice(0, 64);
   }
 
+  // Custom tags are plain words only: markup, quotes, and control characters
+  // can never survive into a tag, so a tag is always safe to render as text.
+  const TAG_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} _'\-]{0,39}$/u;
+  function normalizeTag(raw, maxLength = 40) {
+    // Over-length tags are rejected, never truncated into a different tag.
+    if (String(raw ?? "").trim().length > maxLength) return "";
+    const text = cleanText(raw, maxLength).replace(/\s+/g, " ");
+    return text && text.length <= maxLength && TAG_PATTERN.test(text) ? text : "";
+  }
+  function normalizeTagList(raw, maxItems = MAX_CUSTOM_TAGS) {
+    const values = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split("|") : [];
+    const seen = new Set();
+    const out = [];
+    for (const value of values) {
+      const tag = normalizeTag(value);
+      const key = tag.toLowerCase();
+      if (!tag || seen.has(key)) continue;
+      seen.add(key);
+      out.push(tag);
+      if (out.length >= maxItems) break;
+    }
+    return out;
+  }
   function normalizeMistakes(raw) {
     const values = Array.isArray(raw)
       ? raw
@@ -109,7 +142,73 @@
         ? raw.split("|")
         : [];
     const canonical = new Map(MISTAKE_LIST.map((item) => [item.toLowerCase(), item]));
-    return [...new Set(values.map((item) => canonical.get(cleanText(item, 40).toLowerCase())).filter(Boolean))];
+    const seen = new Set();
+    const out = [];
+    for (const value of values) {
+      const cleaned = String(value ?? "").trim();
+      const tag = canonical.get(cleaned.toLowerCase()) || normalizeTag(cleaned);
+      const key = tag.toLowerCase();
+      if (!tag || seen.has(key)) continue;
+      seen.add(key);
+      out.push(tag);
+      if (out.length >= MAX_TRADE_TAGS) break;
+    }
+    return out;
+  }
+  function normalizeEmotion(raw) {
+    const cleaned = cleanText(raw, 24);
+    const lower = cleaned.toLowerCase();
+    if (EMOTIONS[lower]) return lower;
+    const custom = normalizeTag(cleaned, 24);
+    return custom || "neutral";
+  }
+
+  const ATTACHMENT_TYPES = Object.freeze(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+  function attachmentByteSize(dataUrl) {
+    const comma = String(dataUrl || "").indexOf(",");
+    if (comma < 0) return Infinity;
+    const base64 = String(dataUrl).slice(comma + 1);
+    const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+    return Math.floor((base64.length * 3) / 4) - padding;
+  }
+  // Returns { attachments } or { error }. An invalid or oversized attachment
+  // is an explicit error, never silently dropped: the user must know their
+  // chart screenshot was not stored.
+  function normalizeAttachments(raw) {
+    if (raw == null) return { attachments: [] };
+    if (!Array.isArray(raw)) return { error: "Chart attachments must be a list." };
+    if (raw.length > MAX_ATTACHMENTS_PER_TRADE) {
+      return { error: `A trade can hold at most ${MAX_ATTACHMENTS_PER_TRADE} chart images.` };
+    }
+    const attachments = [];
+    let total = 0;
+    for (const item of raw) {
+      if (!isObject(item)) return { error: "A chart attachment is unreadable." };
+      const type = cleanText(item.type, 30).toLowerCase();
+      const dataUrl = typeof item.dataUrl === "string" ? item.dataUrl : "";
+      if (!ATTACHMENT_TYPES.includes(type) ||
+          !dataUrl.startsWith(`data:${type};base64,`) ||
+          !/^[A-Za-z0-9+/=\s]+$/.test(dataUrl.slice(dataUrl.indexOf(",") + 1))) {
+        return { error: "Chart attachments must be PNG, JPEG, WebP, or GIF images." };
+      }
+      const size = attachmentByteSize(dataUrl);
+      if (!Number.isFinite(size) || size <= 0 || size > MAX_ATTACHMENT_BYTES) {
+        return { error: `Each stored chart image must be at most ${Math.round(MAX_ATTACHMENT_BYTES / 1024)} KB after resizing.` };
+      }
+      total += size;
+      if (total > MAX_ATTACHMENT_TOTAL_BYTES) {
+        return { error: `Chart images for one trade must total at most ${Math.round(MAX_ATTACHMENT_TOTAL_BYTES / 1024)} KB after resizing.` };
+      }
+      const rawId = cleanText(item.id, 64);
+      attachments.push({
+        id: /^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : makeId("img"),
+        name: cleanText(item.name, 80) || "chart image",
+        type,
+        size,
+        dataUrl,
+      });
+    }
+    return { attachments };
   }
 
   // Optional USD cost components. Fees, spread, slippage, and funding are
@@ -159,6 +258,16 @@
   function tradeR(trade) {
     const risk = tradeRiskAmount(trade);
     return risk > 0 ? tradePnl(trade) / risk : null;
+  }
+
+  // Planned R from the recorded target and stop (price distance only, before
+  // costs). Null when either is missing, so planned-vs-actual never invents
+  // a plan the trader did not record.
+  function tradePlannedR(trade) {
+    if (!trade.stop || !trade.target) return null;
+    const riskDistance = Math.abs(trade.entry - trade.stop);
+    if (!(riskDistance > 0)) return null;
+    return Math.abs(trade.target - trade.entry) / riskDistance;
   }
 
   function normalizeTrade(raw, options = {}) {
@@ -246,9 +355,18 @@
       return { error: "Enter the USD value of one quote-currency unit for non-USD quote currency." };
     }
 
+    const mae = raw.mae === "" || raw.mae == null ? null : finite(raw.mae);
+    const mfe = raw.mfe === "" || raw.mfe == null ? null : finite(raw.mfe);
+    if ((mae !== null && (!Number.isFinite(mae) || mae < 0 || mae > MAX_PNL)) ||
+        (mfe !== null && (!Number.isFinite(mfe) || mfe < 0 || mfe > MAX_PNL))) {
+      return { error: "MAE and MFE must be zero or greater (USD), or left empty." };
+    }
+    const attachmentResult = normalizeAttachments(raw.attachments);
+    if (attachmentResult.error) return { error: attachmentResult.error };
+
     const rawId = cleanText(raw.id, 64);
     const id = /^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : makeId(options.idSeed || "");
-    const emotionRaw = cleanText(raw.emotion, 20).toLowerCase();
+    const emotionRaw = normalizeEmotion(raw.emotion);
     const balanceSnapshotRaw = finite(raw.balanceSnapshot);
     const riskLimitSnapshotRaw = finite(raw.riskLimitSnapshot);
     const balanceSnapshot =
@@ -283,7 +401,10 @@
       spreadCost: costs.spreadCost,
       slippageCost: costs.slippageCost,
       fundingCost: costs.fundingCost,
-      emotion: EMOTIONS[emotionRaw] ? emotionRaw : "neutral",
+      emotion: emotionRaw,
+      mae,
+      mfe,
+      attachments: attachmentResult.attachments,
       mistakes: normalizeMistakes(raw.mistakes),
       notes: cleanText(raw.notes, 500),
       balanceSnapshot,
@@ -321,6 +442,8 @@
       trade.setup.toLowerCase(),
       trade.notes,
       trade.emotion,
+      trade.mae ?? "",
+      trade.mfe ?? "",
       [...trade.mistakes].sort().join("|"),
     ].join("\u001f");
   }
@@ -412,7 +535,7 @@
     // Plain numbers (including negative profit and loss) are data, not
     // formulas; neutralizing them would break spreadsheet sums.
     const isPlainNumber = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text.trim());
-    const firstMeaningful = text.replace(/^ +/, "").charAt(0);
+    const firstMeaningful = text.replace(/^[\s\uFEFF\u200B\u200C\u200D]+/, "").charAt(0);
     const neutralized = !isPlainNumber &&
       (/^[=+\-@\t\r\n|%＝＋－＠]/.test(firstMeaningful) || /^[\t\r\n]/.test(text));
     if (neutralized) text = `'${text}`;
@@ -426,7 +549,8 @@
     "date", "market", "symbol", "direction", "setup", "entry", "stop", "target",
     "exit", "size", "contract", "quoteCurrency", "conversionRate", "fees",
     "spreadCost", "slippageCost", "fundingCost", "pnl",
-    "r", "emotion", "mistakes", "notes", "balanceSnapshot", "riskLimitSnapshot",
+    "r", "plannedR", "mae", "mfe", "emotion", "mistakes", "notes",
+    "balanceSnapshot", "riskLimitSnapshot",
   ]);
 
   function tradesToCsv(trades) {
@@ -439,53 +563,169 @@
           trade.contract, trade.quoteCurrency || "USD", trade.conversionRate || 1,
           trade.fees || 0, trade.spreadCost || 0, trade.slippageCost || 0,
           trade.fundingCost || 0, round(tradePnl(trade), 2), r === null ? "" : round(r, 3),
-          trade.emotion, (trade.mistakes || []).join("|"), trade.notes,
+          tradePlannedR(trade) === null ? "" : round(tradePlannedR(trade), 3),
+          trade.mae ?? "", trade.mfe ?? "",
+          trade.emotion, (trade.mistakes || []).map((m) => String(m).replace(/\\/g, "\\\\").replace(/\|/g, "\\|")).join("|"), trade.notes,
           trade.balanceSnapshot ?? "", trade.riskLimitSnapshot ?? "",
         ].map(csvCell).join(",");
       });
     return [CSV_HEADERS.map(csvCell).join(","), ...rows].join("\r\n");
   }
 
+  // Generic import layouts. Headers are matched through an alias table so
+  // common statement/journal exports import without renaming columns. No
+  // layout is tied to any named provider; the user picks the market when a
+  // file does not carry one.
+  const CSV_PRESETS = Object.freeze([
+    Object.freeze({ id: "auto", name: "Auto-detect layout" }),
+    Object.freeze({ id: "standard", name: "TradeForge / standard journal columns" }),
+    Object.freeze({ id: "statement", name: "Statement layout (open/close time, type, volume, price)" }),
+    Object.freeze({ id: "fills", name: "Fills layout (time, pair, side, quantity, entry/exit)" }),
+    Object.freeze({ id: "journal", name: "Spreadsheet journal (trade date, instrument, long/short)" }),
+  ]);
+  const CSV_ALIASES = Object.freeze({
+    date: ["date", "tradedate", "opentime", "opendate", "time", "datetime", "entrydate", "entrytime"],
+    market: ["market"],
+    symbol: ["symbol", "instrument", "pair", "item", "ticker", "asset"],
+    direction: ["direction", "type", "side", "longshort", "position"],
+    setup: ["setup", "strategy"],
+    entry: ["entry", "entryprice", "openprice", "price"],
+    stop: ["stop", "stoploss", "sl"],
+    target: ["target", "takeprofit", "tp"],
+    exit: ["exit", "exitprice", "closeprice", "closingprice"],
+    size: ["size", "volume", "quantity", "qty", "lots", "shares", "units", "amount"],
+    contract: ["contract", "contractsize"],
+    quotecurrency: ["quotecurrency", "quote"],
+    conversionrate: ["conversionrate", "fxrate", "rate"],
+    fees: ["fees", "fee", "commission", "commissions"],
+    spreadcost: ["spreadcost", "spread"],
+    slippagecost: ["slippagecost", "slippage"],
+    fundingcost: ["fundingcost", "funding", "swap", "rollover"],
+    mae: ["mae"],
+    mfe: ["mfe"],
+    emotion: ["emotion"],
+    mistakes: ["mistakes", "mistake", "tags"],
+    notes: ["notes", "note", "comment", "comments"],
+    balancesnapshot: ["balancesnapshot"],
+    risklimitsnapshot: ["risklimitsnapshot"],
+  });
+  function normalizeImportDate(raw) {
+    const text = cleanText(raw, 32);
+    if (!text) return "";
+    let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (match) {
+      const candidate = `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+      return isValidDateString(candidate) ? candidate : text;
+    }
+    // Day-first slash/dot dates (common in localized statements).
+    match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+    if (match) {
+      const candidate = `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+      return isValidDateString(candidate) ? candidate : text;
+    }
+    return text;
+  }
+  function normalizeImportNumber(raw, semicolon) {
+    if (typeof raw !== "string") return raw;
+    let text = raw.trim();
+    if (!text) return "";
+    let sign = 1;
+    if (/^\(.*\)$/.test(text)) { sign = -1; text = text.slice(1, -1).trim(); }
+    text = text.replace(/[$€£¥\s]/g, "");
+    if (semicolon && /^-?\d{1,3}(\.\d{3})*,\d+$/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
+    else if (semicolon && /^-?\d+,\d+$/.test(text)) text = text.replace(",", ".");
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
+    const value = Number(text);
+    return Number.isFinite(value) ? String(sign * value) : raw;
+  }
+
   function parseCsvTrades(text, options = {}) {
     // European spreadsheet locales export semicolon-delimited CSV with comma
     // decimal separators. Detect that from the header line.
     const firstLine = String(text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] || "";
-    const semicolon = firstLine.includes(";") && !firstLine.includes(",");
-    const rows = parseCsv(text, semicolon ? ";" : ",");
-    if (rows.length < 2) throw new Error("CSV must contain a header and at least one trade.");
-    const headers = rows[0].map((header) => cleanText(header, 40).toLowerCase());
-    const required = ["date", "market", "symbol", "direction", "entry", "exit", "size"];
-    for (const name of required) {
-      if (!headers.includes(name)) throw new Error(`CSV is missing the ${name} column.`);
-    }
-    const rawTrades = rows.slice(1).map((cells) => {
-      const raw = {};
-      headers.forEach((header, index) => {
-        if (header) raw[header] = cells[index] ?? "";
-      });
-      if (typeof raw.mistakes === "string") raw.mistakes = raw.mistakes.split("|").filter(Boolean);
-      if (semicolon) {
-        for (const key of ["entry", "stop", "target", "exit", "size", "contract", "conversionrate", "fees", "spreadcost", "slippagecost", "fundingcost", "spread", "slippage", "funding", "balancesnapshot", "risklimitsnapshot"]) {
-          if (typeof raw[key] === "string" && /^-?\d+,\d+$/.test(raw[key].trim())) {
-            raw[key] = raw[key].trim().replace(",", ".");
-          }
-        }
+    const countOutsideQuotes = (ch) => {
+      let n = 0, q = false;
+      for (let i = 0; i < firstLine.length; i += 1) {
+        if (firstLine[i] === '"') { if (q && firstLine[i + 1] === '"') i += 1; else q = !q; }
+        else if (!q && firstLine[i] === ch) n += 1;
       }
-      // Accept the exported camelCase names after header lower-casing.
+      return n;
+    };
+    const delimiter = ["\t", ";", ","]
+      .map((ch) => [ch, countOutsideQuotes(ch)])
+      .sort((a, b) => b[1] - a[1])[0];
+    const semicolon = delimiter[0] === ";" && delimiter[1] > 0;
+    const rows = parseCsv(text, delimiter[1] > 0 ? delimiter[0] : ",");
+    if (rows.length < 2) throw new Error("CSV must contain a header and at least one trade.");
+    const headers = rows[0].map((header) =>
+      cleanText(header, 40).toLowerCase().replace(/[\s_\-()/]+/g, ""));
+    // Map each canonical field to the first matching column. "price" only
+    // means entry in statement layouts that also carry a close price.
+    const columnFor = {};
+    for (const [field, aliases] of Object.entries(CSV_ALIASES)) {
+      const matches = headers.map((header, index) => aliases.includes(header) ? index : -1)
+        .filter((index) => index >= 0);
+      if (matches.length > 1) {
+        throw new Error(`CSV has duplicate ${field} columns. Remove the duplicate column and import again; nothing was imported.`);
+      }
+      if (matches.length === 1) columnFor[field] = matches[0];
+    }
+    const preset = CSV_PRESETS.some((item) => item.id === options.preset) ? options.preset : "auto";
+    const required = ["date", "symbol", "direction", "entry", "exit", "size"];
+    for (const name of required) {
+      if (columnFor[name] === undefined) {
+        throw new Error(`CSV is missing the ${name} column for the selected layout.`);
+      }
+    }
+    const defaultMarket = MARKETS[cleanText(options.defaultMarket, 20).toLowerCase()]
+      ? cleanText(options.defaultMarket, 20).toLowerCase() : "";
+    if (columnFor.market === undefined && !defaultMarket) {
+      throw new Error("CSV has no market column. Choose the market for this file before importing.");
+    }
+    const numericFields = ["entry", "stop", "target", "exit", "size", "contract",
+      "conversionrate", "fees", "spreadcost", "slippagecost", "fundingcost",
+      "mae", "mfe", "balancesnapshot", "risklimitsnapshot"];
+    const wideRows = [];
+    const rawTrades = rows.slice(1).map((cells, rowIndex) => {
+      if (cells.length > headers.length) {
+        wideRows.push({ index: rowIndex, error: `Row has ${cells.length} cells but the header has ${headers.length}; extra cells would be lost, so this row was not imported.` });
+        return null;
+      }
+      const raw = {};
+      for (const [field, index] of Object.entries(columnFor)) raw[field] = cells[index] ?? "";
+      raw.date = normalizeImportDate(raw.date);
+      if (!raw.market) raw.market = defaultMarket;
+      const direction = cleanText(raw.direction, 20).toLowerCase();
+      raw.direction = ["buy", "long", "b"].includes(direction) ? "long"
+        : ["sell", "short", "s"].includes(direction) ? "short" : direction;
+      for (const field of numericFields) {
+        if (raw[field] !== undefined) raw[field] = normalizeImportNumber(raw[field], semicolon);
+      }
+      // Statement commissions/swaps are often negative; recorded costs are
+      // magnitudes that are subtracted once, never added back as income.
+      for (const field of ["fees", "spreadcost", "slippagecost", "fundingcost"]) {
+        const value = finite(raw[field]);
+        if (Number.isFinite(value) && value < 0) raw[field] = String(Math.abs(value));
+      }
+      if (typeof raw.mistakes === "string") {
+        raw.mistakes = raw.mistakes.split(/(?<!\\)\|/).filter(Boolean)
+          .map((m) => m.replace(/\\\|/g, "|").replace(/\\\\/g, "\\"));
+      }
       raw.quoteCurrency = raw.quotecurrency;
       raw.conversionRate = raw.conversionrate;
       raw.balanceSnapshot = raw.balancesnapshot;
       raw.riskLimitSnapshot = raw.risklimitsnapshot;
-      raw.spreadCost = raw.spreadcost ?? raw.spread;
-      raw.slippageCost = raw.slippagecost ?? raw.slippage;
-      raw.fundingCost = raw.fundingcost ?? raw.funding;
+      raw.spreadCost = raw.spreadcost;
+      raw.slippageCost = raw.slippagecost;
+      raw.fundingCost = raw.fundingcost;
       // A leading apostrophe is our spreadsheet-neutralization marker.
       for (const key of ["symbol", "setup", "notes"]) {
         if (typeof raw[key] === "string" && /^'[=+\-@\t\r\n|%]/.test(raw[key])) raw[key] = raw[key].slice(1);
       }
       return raw;
-    });
-    return normalizeTrades(rawTrades, options);
+    }).filter(Boolean);
+    const normalized = normalizeTrades(rawTrades, options);
+    return { ...normalized, rejected: [...wideRows, ...normalized.rejected], preset };
   }
 
   function floorToStep(value, step) {
@@ -707,9 +947,280 @@
   }
 
 
+  /* ---- Account profiles, custom tags, daily checklist ----
+     A workspace holds up to MAX_PROFILES fully separate profiles. Each
+     profile owns its settings (balance/risk/theme), journal, custom tags,
+     and daily checklists; nothing is shared between profiles. */
+  function normalizeChecklists(raw) {
+    const out = {};
+    if (!isObject(raw)) return { checklists: out, rejected: 0, oversized: false };
+    const dates = Object.keys(raw).sort();
+    const oversized = dates.length > MAX_CHECKLIST_DAYS;
+    let rejected = 0;
+    for (const date of dates.slice(0, MAX_CHECKLIST_DAYS)) {
+      if (!isValidDateString(date) || !isObject(raw[date])) { rejected += 1; continue; }
+      const items = [];
+      const rawItems = Array.isArray(raw[date].items) ? raw[date].items : [];
+      if (rawItems.length > MAX_CHECKLIST_ITEMS) rejected += 1;
+      for (const item of rawItems.slice(0, MAX_CHECKLIST_ITEMS)) {
+        if (!isObject(item)) { rejected += 1; continue; }
+        const text = cleanText(item.text, 120);
+        if (!text) { rejected += 1; continue; }
+        const rawId = cleanText(item.id, 64);
+        items.push({
+          id: /^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : makeId("chk"),
+          text,
+          done: item.done === true,
+        });
+      }
+      out[date] = { items, note: cleanText(raw[date].note, 1000) };
+    }
+    return { checklists: out, rejected, oversized };
+  }
+
+  function normalizeProfile(raw, options = {}) {
+    const source = isObject(raw) ? raw : {};
+    const settings = normalizeSettings(source.settings);
+    const rawTrades = Array.isArray(source.trades) ? source.trades : [];
+    const oversized = rawTrades.length > MAX_IMPORT_TRADES;
+    const normalized = normalizeTrades(
+      oversized ? rawTrades.slice(0, MAX_IMPORT_TRADES) : rawTrades,
+      { settings, dedupeFingerprints: false, requireConversionRate: options.requireConversionRate === true });
+    const checklistResult = normalizeChecklists(source.checklists);
+    const rawId = cleanText(source.id, 64);
+    return {
+      profile: {
+        id: /^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : makeId("profile"),
+        name: cleanText(source.name, 40) || "Main account",
+        settings,
+        trades: normalized.trades,
+        customEmotions: normalizeTagList(source.customEmotions)
+          .filter((tag) => !EMOTIONS[tag.toLowerCase()]),
+        customMistakes: normalizeTagList(source.customMistakes)
+          .filter((tag) => !MISTAKE_LIST.some((item) => item.toLowerCase() === tag.toLowerCase())),
+        checklists: checklistResult.checklists,
+      },
+      rejected: normalized.rejected.length + checklistResult.rejected,
+      oversized: oversized || checklistResult.oversized,
+    };
+  }
+
+  // Returns { workspace, rejected, oversized, error }. Over-cap data is
+  // reported, never silently truncated away by callers: the app preserves
+  // the original bytes and blocks repair-saves until the user acts.
+  function normalizeWorkspace(raw, options = {}) {
+    if (!isObject(raw) || !Array.isArray(raw.profiles) || !raw.profiles.length) {
+      return { workspace: null, rejected: 0, oversized: false, error: "Workspace has no account profiles." };
+    }
+    if (raw.profiles.length > MAX_PROFILES) {
+      return { workspace: null, rejected: 0, oversized: true,
+        error: `A backup can hold at most ${MAX_PROFILES} account profiles.` };
+    }
+    const profiles = [];
+    const seenIds = new Set();
+    let rejected = 0;
+    let oversized = false;
+    for (const rawProfile of raw.profiles) {
+      const result = normalizeProfile(rawProfile, options);
+      rejected += result.rejected;
+      oversized = oversized || result.oversized;
+      let profile = result.profile;
+      if (seenIds.has(profile.id)) profile = { ...profile, id: makeId("profile") };
+      seenIds.add(profile.id);
+      profiles.push(profile);
+    }
+    const activeProfileId = profiles.some((profile) => profile.id === raw.activeProfileId)
+      ? raw.activeProfileId : profiles[0].id;
+    return { workspace: { version: 2, activeProfileId, profiles }, rejected, oversized, error: null };
+  }
+
+  /* ---- Calendar heatmap, period reports, R distribution ---- */
+  function dailyPnl(trades) {
+    const byDate = new Map();
+    for (const trade of trades) {
+      const item = byDate.get(trade.date) || { date: trade.date, net: 0, count: 0, wins: 0 };
+      item.net = round(item.net + trade.pnl, 2);
+      item.count += 1;
+      if (trade.pnl > 0) item.wins += 1;
+      byDate.set(trade.date, item);
+    }
+    return byDate;
+  }
+  function calendarMonth(trades, year, month) {
+    // month is 1-12. Weeks start on Monday; leading blanks align the grid.
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7;
+    const byDate = dailyPnl(trades);
+    const cells = [];
+    for (let index = 0; index < lead; index += 1) cells.push(null);
+    let maxAbs = 0;
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const item = byDate.get(date) || { date, net: 0, count: 0, wins: 0 };
+      maxAbs = Math.max(maxAbs, Math.abs(item.net));
+      cells.push({ ...item, day });
+    }
+    while (cells.length % 7) cells.push(null);
+    return { year, month, cells, maxAbs };
+  }
+  function rDistribution(trades) {
+    const buckets = [
+      { label: "≤ -2R", min: -Infinity, max: -2, count: 0 },
+      { label: "-2R to -1R", min: -2, max: -1, count: 0 },
+      { label: "-1R to 0R", min: -1, max: 0, count: 0 },
+      { label: "0R to 1R", min: 0, max: 1, count: 0 },
+      { label: "1R to 2R", min: 1, max: 2, count: 0 },
+      { label: "> 2R", min: 2, max: Infinity, count: 0 },
+    ];
+    let plannedSum = 0, plannedCount = 0, actualPlannedSum = 0, maeSum = 0, maeCount = 0,
+      mfeSum = 0, mfeCount = 0;
+    for (const trade of trades) {
+      const r = tradeR(trade);
+      if (r !== null) {
+        const bucket = buckets.find((item) => r > item.min && r <= item.max) ||
+          (r <= -2 ? buckets[0] : buckets[buckets.length - 1]);
+        bucket.count += 1;
+      }
+      const planned = tradePlannedR(trade);
+      if (planned !== null && r !== null) { plannedSum += planned; actualPlannedSum += r; plannedCount += 1; }
+      if (trade.mae != null) { maeSum += trade.mae; maeCount += 1; }
+      if (trade.mfe != null) { mfeSum += trade.mfe; mfeCount += 1; }
+    }
+    return {
+      buckets: buckets.map(({ label, count }) => ({ label, count })),
+      plannedAvgR: plannedCount ? plannedSum / plannedCount : null,
+      plannedSample: plannedCount,
+      actualAvgR: plannedCount ? actualPlannedSum / plannedCount : null,
+      avgMae: maeCount ? maeSum / maeCount : null,
+      maeSample: maeCount,
+      avgMfe: mfeCount ? mfeSum / mfeCount : null,
+      mfeSample: mfeCount,
+    };
+  }
+  function periodReport(trades, kind, year, month = 1) {
+    const prefix = kind === "year" ? `${year}-` : `${year}-${String(month).padStart(2, "0")}-`;
+    const list = trades.filter((trade) => trade.date.startsWith(prefix));
+    const stats = computeStats(list);
+    const byKey = (keyOf) => {
+      const map = new Map();
+      for (const trade of list) {
+        const key = keyOf(trade);
+        if (!key) continue;
+        const item = map.get(key) || { key, net: 0, count: 0, wins: 0 };
+        item.net = round(item.net + trade.pnl, 2);
+        item.count += 1;
+        if (trade.pnl > 0) item.wins += 1;
+        map.set(key, item);
+      }
+      return [...map.values()].sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+    };
+    const mistakeCounts = new Map();
+    for (const trade of list) {
+      for (const mistake of trade.mistakes || []) {
+        mistakeCounts.set(mistake, (mistakeCounts.get(mistake) || 0) + 1);
+      }
+    }
+    const chronologicalList = chronological(list);
+    return {
+      kind, year, month: kind === "year" ? null : month,
+      trades: list, stats,
+      best: chronologicalList.length
+        ? chronologicalList.reduce((a, b) => (b.pnl > a.pnl ? b : a)) : null,
+      worst: chronologicalList.length
+        ? chronologicalList.reduce((a, b) => (b.pnl < a.pnl ? b : a)) : null,
+      byEmotion: byKey((trade) => trade.emotion),
+      bySetup: byKey((trade) => (trade.setup || "").trim()),
+      bySymbol: byKey((trade) => trade.symbol),
+      mistakes: [...mistakeCounts.entries()].map(([key, count]) => ({ key, count }))
+        .sort((a, b) => b.count - a.count),
+      daily: [...dailyPnl(list).values()].sort((a, b) => (a.date < b.date ? -1 : 1)),
+      r: rDistribution(list),
+    };
+  }
+
+  /* ---- Password-encrypted backup (WebCrypto AES-GCM + PBKDF2) ----
+     The password never leaves the device and is never stored. A wrong
+     password or a tampered file fails authentication and decrypts to
+     nothing; there is no recovery path, which the UI states plainly. */
+  const ENCRYPTED_BACKUP_ITERATIONS = 210000;
+  const bytesToBase64 = (bytes) => {
+    let binary = "";
+    const view = new Uint8Array(bytes);
+    for (let index = 0; index < view.length; index += 0x8000) {
+      binary += String.fromCharCode(...view.subarray(index, index + 0x8000));
+    }
+    return btoa(binary);
+  };
+  const base64ToBytes = (text) => {
+    const binary = atob(String(text || ""));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  };
+  async function deriveBackupKey(password, salt, iterations) {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) throw new Error("Encrypted backups need WebCrypto, which this browser or app shell does not provide.");
+    const material = await subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+      material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function encryptBackupText(plainText, password) {
+    if (typeof password !== "string" || password.length < 8) {
+      throw new Error("Use a backup password of at least 8 characters.");
+    }
+    if (password.length > 256) throw new Error("Backup password is too long (256 characters maximum).");
+    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveBackupKey(password, salt, ENCRYPTED_BACKUP_ITERATIONS);
+    const cipher = await globalThis.crypto.subtle.encrypt(
+      { name: "AES-GCM", iv }, key, new TextEncoder().encode(String(plainText)));
+    return JSON.stringify({
+      app: "TradeForge", encrypted: true, version: 1,
+      kdf: "PBKDF2-SHA256", iterations: ENCRYPTED_BACKUP_ITERATIONS,
+      cipher: "AES-GCM-256",
+      salt: bytesToBase64(salt), iv: bytesToBase64(iv), data: bytesToBase64(cipher),
+    });
+  }
+  async function decryptBackupText(fileText, password) {
+    let payload;
+    try { payload = JSON.parse(String(fileText || "")); }
+    catch { throw new Error("This is not a TradeForge encrypted backup file."); }
+    if (!isObject(payload) || payload.app !== "TradeForge" || payload.encrypted !== true ||
+        payload.kdf !== "PBKDF2-SHA256" || payload.cipher !== "AES-GCM-256") {
+      throw new Error("This is not a TradeForge encrypted backup file.");
+    }
+    const iterations = finite(payload.iterations);
+    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 2000000) {
+      throw new Error("Encrypted backup has unsupported key-derivation settings.");
+    }
+    if (typeof password !== "string" || !password) {
+      throw new Error("Enter the backup password in Settings, then import the encrypted file again.");
+    }
+    let salt, iv, data;
+    try {
+      salt = base64ToBytes(payload.salt);
+      iv = base64ToBytes(payload.iv);
+      data = base64ToBytes(payload.data);
+    } catch { throw new Error("Encrypted backup file is damaged."); }
+    if (salt.length < 8 || salt.length > 64 || iv.length !== 12 || !data.length) {
+      throw new Error("Encrypted backup file is damaged.");
+    }
+    const key = await deriveBackupKey(password, salt, iterations);
+    let plain;
+    try {
+      plain = await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+    } catch {
+      throw new Error("Could not decrypt: wrong password or the file was changed or damaged. Nothing was imported.");
+    }
+    return new TextDecoder().decode(plain);
+  }
+
   /* ---- Pro / Support: entitlements, feature flags, license keys ----
      The free tier is complete and useful on its own: every feature that
-     exists today is free and is never gated. Planned Pro features are
+     exists today is free and is never gated. Features are
      catalogued here so the UI, entitlement checks, and a future checkout
      all read one source of truth. A planned feature is usable only when
      BOTH its release flag is on AND the stored entitlement grants it.
@@ -725,11 +1236,15 @@
     Object.freeze({ id: "weekly-review", name: "Weekly Review and shareable weekly summary card", tier: "free", released: true }),
     Object.freeze({ id: "import-export", name: "JSON backup and CSV import/export", tier: "free", released: true }),
     Object.freeze({ id: "offline", name: "Offline use after first load (web) and local-only data", tier: "free", released: true }),
-    Object.freeze({ id: "advanced-reports", name: "Monthly and yearly review reports", tier: "pro", released: false }),
-    Object.freeze({ id: "multi-account", name: "Multiple account profiles with separate journals", tier: "pro", released: false }),
-    Object.freeze({ id: "encrypted-backup", name: "Password-encrypted backup files", tier: "pro", released: false }),
-    Object.freeze({ id: "broker-import-presets", name: "Broker CSV import presets", tier: "pro", released: false }),
-    Object.freeze({ id: "custom-taxonomy", name: "Custom emotion and mistake tags", tier: "pro", released: false }),
+    Object.freeze({ id: "chart-attachments", name: "Chart screenshot attachments stored locally per trade", tier: "free", released: true }),
+    Object.freeze({ id: "multi-account", name: "Multiple account profiles with separate journals and balances", tier: "free", released: true }),
+    Object.freeze({ id: "calendar-heatmap", name: "Calendar heatmap of daily profit/loss and trade count", tier: "free", released: true }),
+    Object.freeze({ id: "advanced-reports", name: "Monthly and yearly review reports (print / save as PDF)", tier: "free", released: true }),
+    Object.freeze({ id: "encrypted-backup", name: "Password-encrypted backup files", tier: "free", released: true }),
+    Object.freeze({ id: "broker-import-presets", name: "Generic CSV import layouts for statement and journal files", tier: "free", released: true }),
+    Object.freeze({ id: "custom-taxonomy", name: "Custom emotion and mistake tags", tier: "free", released: true }),
+    Object.freeze({ id: "mae-mfe", name: "MAE/MFE recording with planned-vs-actual R distribution", tier: "free", released: true }),
+    Object.freeze({ id: "daily-checklist", name: "Daily checklist and note per account profile", tier: "free", released: true }),
   ]);
   const FEATURE_FLAGS = Object.freeze({
     proSection: true,
@@ -815,6 +1330,13 @@
     DEFAULT_SETTINGS,
     MAX_RISK_PCT,
     MAX_IMPORT_TRADES,
+    MAX_PROFILES,
+    MAX_CUSTOM_TAGS,
+    MAX_ATTACHMENTS_PER_TRADE,
+    MAX_ATTACHMENT_BYTES,
+    MAX_ATTACHMENT_TOTAL_BYTES,
+    MAX_CHECKLIST_DAYS,
+    MAX_CHECKLIST_ITEMS,
     CSV_HEADERS,
     normalizeSettings,
     normalizeTrade,
@@ -827,10 +1349,28 @@
     COST_FIELDS,
     tradeRiskPct,
     tradeR,
+    tradePlannedR,
+    normalizeTag,
+    normalizeTagList,
+    normalizeEmotion,
+    normalizeMistakes,
+    normalizeAttachments,
+    attachmentByteSize,
     parseCsv,
     csvCell,
     tradesToCsv,
     parseCsvTrades,
+    CSV_PRESETS,
+    normalizeImportDate,
+    normalizeWorkspace,
+    normalizeProfile,
+    normalizeChecklists,
+    dailyPnl,
+    calendarMonth,
+    rDistribution,
+    periodReport,
+    encryptBackupText,
+    decryptBackupText,
     calculateRisk,
     chronological,
     compareChronological,
