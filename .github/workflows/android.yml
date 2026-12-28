@@ -1,90 +1,168 @@
 name: Android APK
 
-# Builds the TradeForge APK in the cloud (GitHub-hosted runner) so no
-# local Android SDK / Gradle is needed. Triggered manually or on version tags.
-# The APK is attached to the GitHub Release automatically (direct-download
-# distribution — no Play Store, per the ARJ Forge mobile policy).
+# Builds the TradeForge APK on GitHub-hosted runners.
+# - Every push/PR: run tests and build an unsigned debug test APK.
+# - Version tags (v*): build a release APK, sign it with the A.R.J Android
+#   release key from repository secrets, verify it, and attach it to the
+#   GitHub Release. Signing secrets are never referenced in the test job.
 
 on:
-  workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-
-      # Fresh web assets straight from the repo root
-      - name: Copy web assets
+      - name: Run tests
+        run: node --test tests/*.test.mjs
+      - name: Stage web assets
         run: |
+          set -euo pipefail
           mkdir -p mobile/www
-          cp index.html style.css app.js icon.png manifest.json mobile/www/
-
-      - name: Install Capacitor
-        run: cd mobile && npm ci
-
-      - name: Create Android project
-        run: cd mobile && npx cap add android && npx cap sync
-
-      # Brand the launcher icons with the nitro TF mark
-      - name: Install ImageMagick
-        run: sudo apt-get update -q && sudo apt-get install -y -q imagemagick
-
-      - name: Brand app icons
-        run: |
-          cd mobile
-          SRC=../icon.png
-          RES=android/app/src/main/res
-          for pair in "mipmap-mdpi 48" "mipmap-hdpi 72" "mipmap-xhdpi 96" "mipmap-xxhdpi 144" "mipmap-xxxhdpi 192"; do
-            set -- $pair
-            dir=$1; size=$2
-            [ -d "$RES/$dir" ] || continue
-            if [ -f "$RES/$dir/ic_launcher.png" ]; then
-              convert "$SRC" -resize ${size}x${size} "$RES/$dir/ic_launcher.png"
-            fi
-            if [ -f "$RES/$dir/ic_launcher_round.png" ]; then
-              convert "$SRC" -resize ${size}x${size} "$RES/$dir/ic_launcher_round.png"
-            fi
-            if [ -f "$RES/$dir/ic_launcher_foreground.png" ]; then
-              convert "$SRC" -resize $((size*66/100))x$((size*66/100)) -background none -gravity center -extent ${size}x${size} "$RES/$dir/ic_launcher_foreground.png"
+          for asset in index.html style.css core.js app.js guide.js locale-en.js sw.js icon.svg manifest.json GUIDE.md; do
+            if [ ! -f "$asset" ]; then
+              echo "Missing staged runtime asset: $asset" >&2
+              exit 1
             fi
           done
-
-      - name: Build APK
-        run: cd mobile/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-
-      - name: Rename APK
-        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk TradeForge-android.apk
-
+          cp index.html style.css core.js app.js guide.js locale-en.js sw.js icon.svg manifest.json GUIDE.md mobile/www/
+          for asset in icon.png icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png favicon.ico arj-home.webp arj-donate.webp; do
+            if [ -f "$asset" ]; then
+              cp "$asset" mobile/www/
+            else
+              echo "Optional icon not present, skipping: $asset"
+            fi
+          done
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci
+      - name: Create Android project
+        working-directory: mobile
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+          # Capacitor's generated manifest declares android.permission.INTERNET
+          # for the WebView bridge; the app itself makes no network requests.
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+          node scripts/apply-android-icons.mjs
+      - name: Build debug test APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew assembleDebug --no-daemon
+      - name: Name debug test APK
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk TradeForge-android-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: TradeForge-android-apk
-          path: TradeForge-android.apk
+          name: TradeForge-android-debug-apk
+          path: TradeForge-android-debug.apk
 
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Stage web assets
+        run: |
+          set -euo pipefail
+          mkdir -p mobile/www
+          for asset in index.html style.css core.js app.js guide.js locale-en.js sw.js icon.svg manifest.json GUIDE.md; do
+            if [ ! -f "$asset" ]; then
+              echo "Missing staged runtime asset: $asset" >&2
+              exit 1
+            fi
+          done
+          cp index.html style.css core.js app.js guide.js locale-en.js sw.js icon.svg manifest.json GUIDE.md mobile/www/
+          for asset in icon.png icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png favicon.ico arj-home.webp arj-donate.webp; do
+            if [ -f "$asset" ]; then
+              cp "$asset" mobile/www/
+            else
+              echo "Optional icon not present, skipping: $asset"
+            fi
+          done
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci
+      - name: Create Android project
+        working-directory: mobile
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+          node scripts/apply-android-icons.mjs
+      - name: Build release APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew assembleRelease --no-daemon
+      - name: Sign release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          APK_NAME="TradeForge-${VERSION}-android.apk"
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "Android signing secrets are not configured; refusing to publish an unsigned release APK." >&2
+            exit 1
+          fi
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > tradeforge-release.keystore
+          APK_IN="$(ls mobile/android/app/build/outputs/apk/release/*.apk | head -n1)"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$APK_IN" TradeForge-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks tradeforge-release.keystore \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$APK_NAME" TradeForge-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK_NAME"
+          rm -f tradeforge-release.keystore TradeForge-aligned.apk
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          sha256sum "$APK_NAME" > SHA256SUMS-android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeForge-android-release-apk
+          path: |
+            TradeForge-*-android.apk
+            SHA256SUMS-android
       - name: Attach APK to release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: TradeForge-android.apk
-          body: |
-            🤖 **TradeForge for Android** — direct APK download.
-
-            **Install:** download `TradeForge-android.apk` → open it → allow "install unknown apps" for your browser when asked. Done.
-
-            - 100% offline, your journal stays on your phone
-            - No Play Store, no account, no permissions requested
-            - First ARJ Forge Android build ⚡
+          files: |
+            TradeForge-*-android.apk
+            SHA256SUMS-android

@@ -1,0 +1,90 @@
+name: Desktop Build
+
+# Builds and tests the TradeForge Electron desktop shell for Windows and
+# Linux. Pushes/PRs run the test suite and build installers; version tags
+# attach the installers and their checksums to the GitHub Release.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+      - name: Run tests
+        run: node --test tests/*.test.mjs
+      - name: Build Windows x64 zip
+        working-directory: desktop
+        run: npm run dist:win -- --publish never
+      - name: Checksums
+        working-directory: desktop/dist
+        run: |
+          sha256sum TradeForge-*-windows-x64.zip > SHA256SUMS-windows.txt
+          cat SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeForge-desktop-windows
+          path: |
+            desktop/dist/TradeForge-*-windows-x64.zip
+            desktop/dist/SHA256SUMS-windows.txt
+      - name: Attach Windows build to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/TradeForge-*-windows-x64.zip
+            desktop/dist/SHA256SUMS-windows.txt
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+      - name: Run tests
+        run: node --test tests/*.test.mjs
+      - name: Build Linux AppImage and deb
+        working-directory: desktop
+        run: npm run dist:linux -- --publish never
+      - name: Checksums
+        working-directory: desktop/dist
+        run: |
+          sha256sum TradeForge-*-linux-x86_64.AppImage TradeForge-*-linux-amd64.deb > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeForge-desktop-linux
+          path: |
+            desktop/dist/TradeForge-*-linux-x86_64.AppImage
+            desktop/dist/TradeForge-*-linux-amd64.deb
+            desktop/dist/SHA256SUMS-linux.txt
+      - name: Attach Linux build to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/TradeForge-*-linux-x86_64.AppImage
+            desktop/dist/TradeForge-*-linux-amd64.deb
+            desktop/dist/SHA256SUMS-linux.txt
